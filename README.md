@@ -14,7 +14,7 @@
 
 Выполняйте команды из корня репозитория в PowerShell. Нужны Rust с MSVC и Windows SDK. В этой версии проверен Rust 1.101.0. Для Android нужны JDK 21, Android SDK 35, build-tools 35.0.0, NDK 30.0.16248370, CMake 3.22.1 и цель aarch64-linux-android. Задайте JAVA_HOME и ANDROID_HOME.
 
-Перед сборкой укажите свои параметры интеграции в переменных окружения VOLNA_OAUTH_CLIENT_ID, VOLNA_OAUTH_CLIENT_SECRET, VOLNA_MP3_SALT и VOLNA_SIGN_KEY. Используйте данные, на которые у вас есть разрешение. Они подставляются компилятором и могут быть извлечены из собранного приложения. Токены пользователей для сборки не требуются. Параметры и инструкции из старых заметок относятся к предыдущим версиям.
+Параметры интеграции из исходной Android-версии находятся в [crates/core/src/api/client.rs](crates/core/src/api/client.rs). Для сборки не требуется отдельно задавать OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, MP3_SALT и SIGN_KEY. Эти значения доступны всем читателям репозитория. Пользователь входит через код устройства, а доступ к музыке зависит от прав аккаунта и сервиса. Пользовательские токены и закрытый ключ подписи APK в исходниках отсутствуют.
 
     cargo build --locked --manifest-path windows/Cargo.toml --profile fast --bin Volna
     ./android/build.ps1 -Abi arm64-v8a -Fast
@@ -27,9 +27,7 @@ Windows сохраняет EXE в windows/target/fast по умолчанию. �
 
     python signing/restore.py ../Volna-Recovery.key ../volna-private
     $env:ANDROID_USER_HOME = (Resolve-Path ../volna-private).Path
-    $build = Get-Content ../volna-private/private-build.json -Raw | ConvertFrom-Json
-    foreach ($p in $build.psobject.Properties) {
-        [Environment]::SetEnvironmentVariable($p.Name,$p.Value,'Process')
-    }
+
+Сборка использует параметры из client.rs. Файл private-build.json в резервной копии содержит исходные значения для сверки.
 
 Каталог назначения должен быть новым и находиться за пределами репозитория. Храните ключ восстановления и распакованные файлы отдельно от публичных исходников.

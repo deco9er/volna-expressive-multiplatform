@@ -16,14 +16,14 @@ use super::types::{s, str_of, Account, Res};
 pub const API_BASE: &str = "https://api.music.yandex.net";
 
 /// OAuth-приложение Яндекс Музыки для Android: вход по коду устройства на ya.ru/device.
-pub const OAUTH_CLIENT_ID: &str = env!("VOLNA_OAUTH_CLIENT_ID");
-pub const OAUTH_CLIENT_SECRET: &str = env!("VOLNA_OAUTH_CLIENT_SECRET");
+pub const OAUTH_CLIENT_ID: &str = "23cabbbdc6cd418abb4b39c32c41195d";
+pub const OAUTH_CLIENT_SECRET: &str = "53bc75238f0c4d08a118e51fe9203300";
 pub const OAUTH_BASE: &str = "https://oauth.yandex.ru";
 
 /// Соль ссылки на mp3 из download-info.
-pub const MP3_SALT: &str = env!("VOLNA_MP3_SALT");
+pub const MP3_SALT: &str = "XGRlBW9FXlekgbPrRHuSiA";
 /// Ключ подписи запросов get-file-info и текстов песен.
-pub const SIGN_KEY: &str = env!("VOLNA_SIGN_KEY");
+pub const SIGN_KEY: &str = "p93jhgh689SBReK6ghtw62";
 
 /// Заголовок клиента для старых методов (стрим, лайки, очередь).
 pub const ANDROID_CLIENT: &str = "YandexMusicAndroid/24023621";
