@@ -1,6 +1,8 @@
 # Волна Expressive
 
-Клиент для Android ARM64 и Windows x64 на Rust и Slint. Форк [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs). Лицензия [GPL-3.0-only](LICENSE). См. также [авторов и лицензии компонентов](THIRD_PARTY_NOTICES.md).
+«Волна Expressive» — форк неофициального клиента Яндекс Музыки [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) для Android ARM64 и Windows x64. Приложение написано на Rust и Slint.
+
+Лицензия [GPL-3.0-only](LICENSE). См. также [авторов и лицензии компонентов](THIRD_PARTY_NOTICES.md).
 
 ## Возможности
 
