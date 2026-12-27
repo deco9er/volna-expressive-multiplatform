@@ -1,0 +1,19 @@
+# V13 — Жидкая лента / Flow
+
+A fluid matte monochrome ribbon designed for Volna, not the former dot field, nor the original Yandex Music artwork. It spans the viewport along its longer axis and opens/changes width in response to our existing smoothed short-window RMS. Fine lines are continuous contours on the same fold. Theme surface/foreground/contrast roles, playback/auth checks, saved background selection, transport and navigation layout stay intact. The optional switch now says «Жидкая лента». The unselected setting remains the existing theme background; selected ribbon does not stack on the old hero artwork or a colored GlassScene photo. No proprietary Yandex artwork or assets used by this change.
+
+## Reference mechanics (public primary sources, no imported code/assets)
+
+- [CurioCrafter/music-visualizer](https://github.com/CurioCrafter/music-visualizer) (MIT): separation of visual scene geometry from analysis input, continuous line/band shader worlds. We do not import its system audio capture, FFT, shock/strobe effects, wgpu, JS, examples, or media. Our deterministic CPU math samples cross-sections, avoiding a GPU requirement.
+- [TjardoOrtan/audio-reactive-shaders / fractalSphere.js](https://github.com/TjardoOrtan/audio-reactive-shaders/blob/master/src/shaders/scenes/fractalSphere.js): scene uniforms separate time and sound influence. Root license not verified, so no code/shader copy. This design deliberately avoids its frequency-specific effects/colored fractal sphere.
+- [desertcache/samantha-ui / useSmoothValue.js](https://github.com/desertcache/samantha-ui/blob/main/src/hooks/useSmoothValue.js) ([MIT](https://github.com/desertcache/samantha-ui/blob/main/LICENSE)): time-dependent transitions separate from target value updates. Existing Volna `LevelMeter` already smooths the envelope; existing elapsed-time MotionClock keeps a continuous phase. No code, dependencies, networking or voice components transferred.
+- [amll-dev/applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics) (AGPL-3.0): calm visual hierarchy and motion behind readable lyrics; no code/assets reused, lyrics unchanged by this patch.
+
+All renderer, geometry and vector fallback code in the patch is independent and under Volna's existing GPL-3.0 project license. The two SVG fallback silhouettes are programmatic zero-phase vector samples from the independent geometry, not externally downloaded images or AI-generated assets.
+
+## Native constraints
+
+- 25 render-request/s cap via existing 40 ms elapsed-time clock. Renderer does no PCM access: a supplied normalized level drives width/curvature only. No mic, capture, network, frequency/beat claims, audio storage or data persistence. Existing root/foreground/playing/motion/ready gates unchanged.
+- Width/height aspect preserved. Longest texture edge ≤448/640/768 according to longer dimension. The kernel produces a single bounded RGBA texture and a scratch vector of ≤768 cross-sections. No allocation inside Flow::render. Each Painter frame creates an owned texture buffer; no extra per-pixel trig, blur pass, FFT or scene dependency. Maximum texture 768² × 4 bytes; typical portrait 296×640 = 757,760 B.
+- Explicit palette/focus/size changes may refresh an active static frame. Hidden changes are deferred; paused/motion-off steady state has no render timer. Before native ready: quiet vector fallback with no timer. Selected setting is unchanged in storage (legacy `orb-mode` ID) to avoid migration/logout.
+- Five pure Rust tests: profile/aspect bounds, finite deterministic monochrome output, connected band/no speckles across orientations/size, increased envelope area and phase continuity, localized center mask. Separate exact native app UI QA verifies lifecycle, entry-point, focus, callbacks, snapshots and navigation. Kernel-only benchmarks are not whole-app fps or device performance.

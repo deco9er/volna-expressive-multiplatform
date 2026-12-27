@@ -1,0 +1,72 @@
+import { Glyph } from "assets.slint";
+import { Palette } from "palette.slint";
+
+component ArtFrame inherits Rectangle {
+    in property <image> art;
+    in property <bool> compact;
+    if root.art.width > 0: Image {
+        width:parent.width; height:parent.height;
+        source:root.art; image-fit:root.compact ? ImageFit.cover : ImageFit.contain;
+        image-rendering:smooth;
+    }
+    if root.art.width == 0: Image {
+        width:parent.width * (root.compact ? 0.56 : 0.28);
+        height:self.width; source:Glyph.disc-3; colorize:Palette.muted;
+    }
+}
+
+// Both frames use the same local image cache. A missing thumbnail gets a
+// short grace period instead of flashing a placeholder between tracks.
+export component TrackArt inherits Rectangle {
+    in property <image> art;
+    in property <bool> compact;
+    in property <bool> smooth: Palette.motion;
+    in property <bool> reverse;
+    in property <string> revision;
+    private property <image> a;
+    private property <image> b;
+    private property <string> shown;
+    private property <bool> to-b;
+    private property <float> phase: root.to-b ? 1 : 0;
+    private property <length> travel;
+    private property <bool> waiting;
+    animate phase { duration: !root.smooth ? 0ms : root.travel == 0px ? 185ms : 340ms; easing:cubic-bezier(0.25,0.1,0.2,1); }
+    function snap() {
+        root.waiting = false; root.shown = root.revision;
+        root.a = root.art; root.b = root.art; root.travel = 0px;
+    }
+    function display() {
+        root.waiting = false;
+        if !root.smooth || root.revision == "" { root.snap(); return; }
+        let same = root.shown == root.revision;
+        root.shown = root.revision;
+        // A sharper copy of the same cover should never restart a slide.
+        if same && root.phase > 0 && root.phase < 1 {
+            if root.to-b { root.b = root.art; } else { root.a = root.art; }
+            return;
+        }
+        root.travel = same ? 0px : (root.reverse ? -1 : 1) * min(66px,root.width*0.22);
+        if root.phase < 0.5 { root.b = root.art; root.to-b = true; }
+        else { root.a = root.art; root.to-b = false; }
+    }
+    init => { root.snap(); }
+    changed smooth => { if !root.smooth { root.snap(); } }
+    changed art => {
+        if root.smooth && root.art.width == 0 && root.revision != "" { root.waiting = true; }
+        else { root.display(); }
+    }
+    changed revision => { if root.revision == "" { root.snap(); } }
+    Timer { interval: 320ms; running:root.waiting;
+        triggered => { if root.waiting { root.display(); } }
+    }
+    if root.phase < 1: ArtFrame {
+        art:root.a; compact:root.compact; width:root.width; height:root.height;
+        x:(root.to-b ? -1 : 1) * root.travel * root.phase;
+        opacity:1 - root.phase;
+    }
+    if root.phase > 0: ArtFrame {
+        art:root.b; compact:root.compact; width:root.width; height:root.height;
+        x:(root.to-b ? 1 : -1) * root.travel * (1 - root.phase);
+        opacity:root.phase;
+    }
+}

@@ -1,0 +1,82 @@
+import { Palette } from "palette.slint";
+import { ArtworkMeter } from "art-visuals.slint";
+import { MotionClock } from "motion-clock.slint";
+
+// Compatibility names keep old preference/entry points valid. A continuous
+// fluid ribbon replaces the particle scene. The only audio input is the
+// existing smoothed own-player RMS; no FFT, capture or separate pipeline.
+export global OrbPainter {
+    in-out property <bool> ready;
+    callback render(float,float,color,bool,float,float,float,float,float) -> image;
+}
+export component ParticleOrb inherits Rectangle {
+    in property <bool> active: true;
+    in property <bool> moving;
+    in property <float> level:ArtworkMeter.level;
+    in property <color> ink:Palette.primary;
+    in property <bool> light:Palette.light;
+    in property <bool> mask-center;
+    in property <float> focus-x:0.5;
+    in property <float> focus-y:0.5;
+    private property <float> logical-width:max(1px,root.width)/1px;
+    private property <float> logical-height:max(1px,root.height)/1px;
+    private property <image> frame;
+    private property <float> phase;
+    private property <color> rendered-ink;
+    private property <bool> rendered-light;
+    private property <bool> rendered-mask;
+    private property <float> rendered-width;
+    private property <float> rendered-height;
+    private property <float> rendered-focus-x;
+    private property <float> rendered-focus-y;
+    private property <bool> native-ready:OrbPainter.ready;
+    private property <bool> dynamic:root.active && root.moving && Palette.motion && root.native-ready;
+    function draw(level:float) {
+        root.frame = OrbPainter.render(root.phase,clamp(level,0,1),root.ink,root.light,root.mask-center ? 1 : 0,root.logical-width,root.logical-height,root.focus-x,root.focus-y);
+        root.rendered-ink=root.ink;
+        root.rendered-light=root.light;
+        root.rendered-mask=root.mask-center;
+        root.rendered-width=root.logical-width;
+        root.rendered-height=root.logical-height;
+        root.rendered-focus-x=root.focus-x;
+        root.rendered-focus-y=root.focus-y;
+    }
+    public function refresh-static() {
+        if root.active && root.native-ready && (root.frame.width == 0 || root.ink != root.rendered-ink || root.light != root.rendered-light || root.mask-center != root.rendered-mask || root.logical-width != root.rendered-width || root.logical-height != root.rendered-height || (root.mask-center && (root.focus-x != root.rendered-focus-x || root.focus-y != root.rendered-focus-y))) {
+            root.draw(0);
+        }
+    }
+    init => { root.refresh-static(); }
+    changed active => { root.refresh-static(); }
+    changed native-ready => { root.refresh-static(); }
+    // Explicit palette/viewport changes may recolor a single static frame,
+    // while no hidden/paused/reduced-motion timer runs.
+    changed ink => { if !root.dynamic {root.refresh-static();} }
+    changed light => { if !root.dynamic {root.refresh-static();} }
+    changed mask-center => { if !root.dynamic {root.refresh-static();} }
+    changed logical-width => { if !root.dynamic {root.refresh-static();} }
+    changed logical-height => { if !root.dynamic {root.refresh-static();} }
+    changed focus-x => { if !root.dynamic {root.refresh-static();} }
+    changed focus-y => { if !root.dynamic {root.refresh-static();} }
+    MotionClock {
+        active:root.dynamic;
+        frame-interval:40ms;
+        step(delta) => {
+            if root.dynamic && delta > 0 {
+                root.phase=mod(root.phase+0.021*delta,6.2831853);
+                root.draw(root.level);
+            }
+        }
+    }
+    if root.frame.width > 0: Image {
+        x:0px;y:0px;width:parent.width;height:parent.height;
+        image-fit:fill;image-rendering:smooth;source:root.frame;
+    }
+    // Independent vector fallback: continuous ribbon even without native
+    // renderer. No timer or former scattered-particle image in this path.
+    if root.frame.width == 0: Image {
+        x:0px;y:0px;width:parent.width;height:parent.height;
+        image-fit:fill;image-rendering:smooth;colorize:root.ink;
+        source:root.width > root.height ? @image-url("flow-landscape.svg") : @image-url("flow-portrait.svg");
+    }
+}

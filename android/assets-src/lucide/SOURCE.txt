@@ -1,0 +1,6 @@
+Lucide static 1.96.0: https://github.com/lucide-icons/lucide
+Source tarball: https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz
+Integrity (SHA-512): xjj8LLed8VFbH0iG45D7SCUkA/kZbGWP0vCwsufIeZE2TaGMJ4b8yKMY6dguauvTaNpliK1ofjAfiIuHY0USzQ==
+Selected SVG files are unmodified. Android renders them using theme colors; the launcher and notification
+use the original audio-waveform path, translated and scaled for the Android vector format.
+ISC / MIT (Feather-derived icons). Complete upstream license is included as lucide_license.txt.

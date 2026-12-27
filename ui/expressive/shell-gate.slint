@@ -1,0 +1,3 @@
+// Home/collection/profile actions are disabled while the actual player sheet
+// is still intercepting touches, even if the sheet exposes them during drag.
+export global ShellGate { in-out property <bool> interactive: true; }

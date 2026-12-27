@@ -1,0 +1,107 @@
+import { Palette } from "palette.slint";
+
+// A Material expressive slider: a pill-shaped active and inactive rail, with a
+// distinct slim vertical handle and full-size hit area. Native transport seeks
+// exactly once after release; drag state is local and tied to the playback epoch.
+export component Md3Seek inherits Rectangle {
+    in property <string> label: "Позиция воспроизведения";
+    in property <float> fraction;
+    in property <string> revision;
+    in property <bool> enabled: true;
+    in property <bool> smooth: true;
+    in property <bool> compact;
+    in property <float> step: 0.05;
+    in property <color> accent: Palette.primary;
+    in property <color> rail-color: Palette.outline;
+    callback commit(float, string);
+    callback adjusting(float);
+    changed preview => { if root.drag-active { root.adjusting(root.preview); } }
+    out property <bool> dragging: root.drag-active;
+    out property <bool> hovered: hit.has-hover;
+    out property <float> displayed: root.visual;
+    private property <bool> drag-active;
+    private property <string> captured;
+    private property <float> preview;
+    private property <bool> can-seek: root.enabled && root.revision != "";
+    private property <float> target: root.drag-active ? root.preview : clamp(root.fraction,0,1);
+    private property <float> visual: root.target;
+    animate visual { duration: root.smooth && !root.drag-active ? 210ms : 0ms; easing: linear; }
+
+    private property <length> margin: root.compact ? 5px : 9px;
+    private property <length> track-w: max(1px, root.width - 2*root.margin);
+    private property <length> pos: root.margin + root.track-w*clamp(root.visual,0,1);
+    private property <length> track-h: root.compact ? 5px : 9px;
+    private property <length> handle-h: root.compact ? 15px : 23px;
+    private property <length> clearance: root.compact ? 4px : 7px;
+
+    function fraction-at(x:length) -> float { return clamp((x - root.margin)/root.track-w,0,1); }
+    function cancel-drag() { root.drag-active = false; root.captured = ""; }
+    changed revision => { root.cancel-drag(); }
+    changed can-seek => { if !root.can-seek { root.cancel-drag(); } }
+    function commit-current(value:float) {
+        if root.can-seek { root.commit(clamp(value,0,1),root.revision); }
+    }
+
+    Rectangle {
+        x: root.margin; y: (parent.height - self.height)/2;
+        width: max(0px, root.pos - root.margin - root.clearance);
+        height: root.track-h; border-radius: self.height/2;
+        background: root.enabled ? root.accent : root.rail-color;
+    }
+    Rectangle {
+        x: min(parent.width - root.margin, root.pos + root.clearance);
+        y: (parent.height - self.height)/2;
+        width: max(0px,parent.width - root.margin - self.x); height: root.track-h;
+        border-radius: self.height/2; background: root.rail-color;
+        if self.width >= 10px: Rectangle { x:parent.width - self.width - 3px; width:4px; height:4px; border-radius:2px; background: root.accent.with-alpha(0.75); }
+    }
+    Rectangle {
+        x: root.pos - self.width/2; y:(parent.height - self.height)/2;
+        width: root.drag-active ? 3px : 4px;
+        height: root.handle-h; border-radius: self.width/2;
+        background: root.can-seek ? root.accent : root.rail-color;
+    }
+    if keys.has-visible-focus: Rectangle {
+        x: root.pos - 10px; y:(parent.height - self.height)/2; width:20px; height:root.handle-h+5px;
+        border-radius: 10px; background:transparent; border-width:1px; border-color:root.accent.with-alpha(0.65);
+    }
+    accessible-role: slider; accessible-label: root.label;
+    accessible-enabled: root.can-seek;
+    accessible-value: round(root.target*100);
+    accessible-value-minimum:0; accessible-value-maximum:100; accessible-value-step:max(1,round(root.step*100));
+    accessible-action-increment => { root.commit-current(root.fraction + root.step); }
+    accessible-action-decrement => { root.commit-current(root.fraction - root.step); }
+    forward-focus: keys;
+    keys := FocusScope {
+        enabled: root.can-seek;
+        key-pressed(ev) => {
+            if ev.text == Key.LeftArrow { root.commit-current(root.fraction - root.step); return accept; }
+            if ev.text == Key.RightArrow { root.commit-current(root.fraction + root.step); return accept; }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.can-seek; mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                keys.focus();
+                root.captured = root.revision;
+                root.preview = root.fraction-at(self.mouse-x);
+                root.drag-active = true;
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-active {
+                root.preview = root.fraction-at(self.mouse-x);
+                if root.can-seek && root.captured == root.revision {
+                    root.commit(root.preview, root.captured);
+                }
+                root.cancel-drag();
+            }
+            if e.kind == PointerEventKind.cancel { root.cancel-drag(); }
+        }
+        moved => {
+            if root.drag-active && self.pressed && root.captured == root.revision {
+                root.preview = root.fraction-at(self.mouse-x);
+            }
+        }
+    }
+}

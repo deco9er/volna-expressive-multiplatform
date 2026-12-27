@@ -1,0 +1,26 @@
+// Local clock for one visible motion layer. Keep the existing 32 ms budget,
+// advance by elapsed time instead of counting delivered timer callbacks, and
+// never catch up hours of hidden/paused time. No other animation is driven here.
+export component MotionClock inherits Rectangle {
+    in property <bool> active;
+    in property <duration> frame-interval:32ms;
+    callback step(float);
+    private property <duration> last;
+    width: 0px; height: 0px;
+    public function reset() { root.last = animation-tick(); }
+    init => { root.reset(); }
+    changed active => { if root.active { root.reset(); } }
+    Timer {
+        interval: max(32ms,root.frame-interval);
+        running: root.active;
+        triggered => {
+            // A timer callback may already be queued when playback stops.
+            if root.active {
+                let now = animation-tick();
+                let delta = clamp((now - root.last)/32ms,0,4);
+                root.last = now;
+                root.step(delta);
+            }
+        }
+    }
+}

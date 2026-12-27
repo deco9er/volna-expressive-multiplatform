@@ -1,0 +1,86 @@
+import { MotionClock } from "motion-clock.slint";
+import { Palette } from "palette.slint";
+import { ArtworkMeter } from "art-visuals.slint";
+import { Glyph } from "assets.slint";
+
+// Existing artwork only. Slow pan is inspired by the established Ken Burns
+// pattern; the optional old->new layer transition is independently implemented
+// after reviewing Tunebirch and Wave Player. At most two cached images, no
+// new network requests, blur or per-frame bitmap conversion.
+export component ArtBackdrop inherits Rectangle {
+    in property <image> cover;
+    in property <bool> moving;
+    in property <float> scroll-shade: 0;
+    private property <float> phase: 0;
+    private property <image> empty-image;
+    private property <image> shown-cover;
+    private property <image> previous-cover;
+    private property <float> blend: 1;
+    out property <bool> transitioning: root.blend < 1;
+    init => { root.shown-cover = root.cover; }
+    changed cover => {
+        if root.moving && root.cover.width > 0 && root.shown-cover.width > 0 {
+            // Rapid changes retain the currently dominant image; never stack
+            // an unbounded history of artwork or restart from a blank frame.
+            if root.blend >= 0.5 || root.previous-cover.width == 0 {
+                root.previous-cover = root.shown-cover;
+            }
+            root.blend = 0;
+            ticker.reset();
+        } else {
+            root.previous-cover = root.empty-image;
+            root.blend = 1;
+        }
+        root.shown-cover = root.cover;
+    }
+    changed moving => {
+        if !root.moving {
+            root.previous-cover = root.empty-image;
+            root.blend = 1;
+        }
+    }
+    background: Palette.surface;
+    clip: true;
+    ticker := MotionClock {
+        active: root.moving;
+        step(delta) => {
+            root.phase = mod(root.phase + 0.014 * delta, 6.2831853);
+            if root.blend < 1 {
+                root.blend = min(1, root.blend + 0.125 * delta);
+                if root.blend == 1 { root.previous-cover = root.empty-image; }
+            }
+        }
+    }
+    if root.transitioning && root.previous-cover.width > 0: Image {
+        x: -parent.width * 0.04 + sin(root.phase*1rad)*parent.width*0.022;
+        y: -parent.height * 0.032 + sin(root.phase*1rad + 1.4rad)*parent.height*0.018;
+        width: parent.width * 1.08; height: parent.height * 1.064;
+        source: root.previous-cover; image-fit: ImageFit.cover;
+    }
+    if root.shown-cover.width > 0: Image {
+        x: -parent.width * 0.04 + sin(root.phase*1rad)*parent.width*0.022;
+        y: -parent.height * 0.032 + sin(root.phase*1rad + 1.4rad)*parent.height*0.018;
+        width: parent.width * 1.08; height: parent.height * 1.064;
+        source: root.shown-cover; image-fit: ImageFit.cover; opacity: root.blend*root.blend*(3 - 2*root.blend);
+    }
+    // With no available artwork, use the already bundled original MIT vector,
+    // never a fabricated album cover or a network request.
+    if root.shown-cover.width == 0: Image {
+        x: 0px; y: parent.height*0.15; width: parent.width; height: parent.height*0.55;
+        source: Palette.mono ? Glyph.mono-discover : Glyph.wave; image-fit: contain; opacity: 0.55;
+    }
+    // Very slow ambient light on the edges; the artwork remains recognizable.
+    Rectangle {
+        x: -parent.width * 0.25 + sin(root.phase*1rad+0.9rad)*parent.width*0.12;
+        y: parent.height*0.13 + sin(root.phase*1rad+2.6rad)*parent.height*0.10;
+        width: parent.width * 1.5; height: parent.height*0.72;
+        background: @radial-gradient(circle,ArtworkMeter.glow.with-alpha(0.09 + (root.moving ? ArtworkMeter.level*0.04 : 0)) 0%,ArtworkMeter.glow.with-alpha(0.04) 44%,ArtworkMeter.glow.with-alpha(0) 76%);
+    }
+    // Continuous fade, not a second panel: white controls and captions stay legible
+    // even on completely white or yellow album artwork.
+    Rectangle {
+        width: parent.width; height: parent.height;
+        background: @linear-gradient(180deg,Palette.surface.with-alpha(0.84) 0%,Palette.surface.with-alpha(0.42) 14%,Palette.surface.with-alpha(0.04) 31%,Palette.surface.with-alpha(0.04) 41%,Palette.surface.with-alpha(0.80) 60%,Palette.surface.with-alpha(0.93) 78%,Palette.surface 100%);
+    }
+    Rectangle { width: parent.width; height: parent.height; background: Palette.surface.with-alpha(clamp(root.scroll-shade,0,1)); }
+}

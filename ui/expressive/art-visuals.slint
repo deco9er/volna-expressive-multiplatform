@@ -1,0 +1,39 @@
+import { Palette } from "palette.slint";
+export global ArtworkMeter {
+    // Independent background choice, persisted by the host. Theme and motion IDs are unchanged.
+    in-out property <bool> orb-mode: true;
+    callback listen(bool);
+    in-out property <float> pulse;
+    callback read-pulse() -> float;
+    callback read-level() -> float;
+    callback read-tint(image) -> color;
+    in-out property <float> raw-level;
+    in-out property <float> response: 1;
+    out property <float> level: clamp(raw-level * response,0,1);
+    in-out property <color> tint: transparent;
+    // The chosen theme always owns text, icons, controls and navigation.
+    out property <color> glow: Palette.glass && tint != #00000000 ? tint : Palette.primary;
+}
+
+// Exactly one observer per app window. No timer during pause, reduced motion,
+// background, other pages or hidden player. Never ask the image loader for art.
+export component VisualDriver inherits Rectangle {
+    in property <bool> active;
+    in property <bool> fast;
+    in property <image> thumb;
+    property <bool> colored: Palette.glass;
+    width: 0px; height: 0px;
+    function refresh-tint() {
+        if root.colored && root.thumb.width > 0 {
+            ArtworkMeter.tint = ArtworkMeter.read-tint(root.thumb);
+        } else { ArtworkMeter.tint = transparent; }
+    }
+    init => { root.refresh-tint(); ArtworkMeter.listen(root.active); }
+    changed thumb => { root.refresh-tint(); }
+    changed colored => { root.refresh-tint(); }
+    changed active => { ArtworkMeter.raw-level = 0; ArtworkMeter.pulse = 0; ArtworkMeter.listen(root.active); }
+    Timer { interval: root.fast ? 36ms : 64ms; running: root.active;
+        // The timer can already be queued when the active binding changes.
+        triggered => { if root.active { ArtworkMeter.pulse = ArtworkMeter.read-pulse(); ArtworkMeter.raw-level = clamp(ArtworkMeter.read-level(),0,1); } }
+    }
+}

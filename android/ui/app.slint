@@ -1,0 +1,825 @@
+import { Entrance, SoftTitle } from "../../ui/expressive/entrance.slint";
+import { ShellGate } from "../../ui/expressive/shell-gate.slint";
+// Фон «Моей волны» рисует OpenGL под прозрачным окном.
+
+import { GlassScene, GlassLens } from "../../ui/expressive/glass.slint";
+import { ArtworkMeter, VisualDriver } from "../../ui/expressive/art-visuals.slint";
+import { DecoSphere } from "../../ui/expressive/deco-sphere.slint";
+import { OrbBackdrop } from "../../ui/expressive/orb-backdrop.slint";
+import { OrbPainter } from "../../ui/expressive/particle-orb.slint";
+import { Palette } from "../../ui/expressive/palette.slint";
+import { ExpressiveDock } from "../../ui/expressive/dock.slint";
+import { Glyph } from "../../ui/expressive/assets.slint";
+import { TrackArt } from "../../ui/expressive/track-art.slint";
+import { Icons, WheelCard, Row, ArtistCard, DeviceRow, Now, Cover, T } from "common.slint";
+import { Player } from "player.slint";
+import { MenuSheet, QualitySheet, DevicesSheet, TimerSheet, TrackSheet, PickSheet, ArtistsSheet, AboutSheet, SortSheet } from "sheets.slint";
+import { Prof, ProfileScreens, AboutPage, LogoutSheet } from "profile.slint";
+import { Pages, PageView, MiniPlayer, PCard, PRow, PBlock, PPage } from "pages.slint";
+
+export { ArtworkMeter, OrbPainter, Icons, WheelCard, Row, ArtistCard, DeviceRow, Now, Pages, PCard, PRow, PBlock, PPage, Prof, T }
+
+component AuthAction inherits Rectangle {
+    in property <string> caption;
+    in property <bool> primary;
+    in property <bool> available: true;
+    callback activated();
+    height: 48px;
+    border-radius: 24px;
+    background: primary ? (hit.pressed ? Palette.primary.darker(0.12) : Palette.primary)
+        : hit.pressed ? Palette.raised : Palette.container;
+    opacity: available ? 1 : 0.6;
+    accessible-role: button;
+    accessible-label: root.caption;
+    accessible-enabled: root.available;
+    accessible-action-default => { if root.available { root.activated(); } }
+    forward-focus: keys;
+    border-width: keys.has-visible-focus ? 2px : 0px;
+    border-color: Palette.primary;
+    Text {
+        x: 10px; width: root.width - 20px; height: root.height;
+        text: root.caption; horizontal-alignment: center; vertical-alignment: center;
+        font-size: 15px; color: root.primary ? Palette.on-primary : Palette.fg;
+        wrap: word-wrap;
+    }
+    keys := FocusScope {
+        enabled: root.available;
+        key-pressed(ev) => {
+            if ev.text == " " || ev.text == "\n" {
+                if !ev.repeat && root.available { root.activated(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea { enabled: root.available; clicked => { keys.focus(); root.activated(); } }
+}
+
+component LoginScreen inherits Rectangle {
+    in property <string> hint;
+    in property <bool> loading;
+    in property <bool> device-active;
+    in property <string> device-code;
+    in property <int> device-seconds;
+    in property <image> logo;
+    in property <length> top-inset: 20px;
+    in property <length> bottom-inset: 20px;
+    callback open-login();
+    callback retry();
+    callback restart();
+    callback copy-code();
+    background: Palette.surface;
+    Flickable {
+        content-width: self.width;
+        content-height: max(self.height, form.y + form.preferred-height + root.bottom-inset);
+        form := VerticalLayout {
+            x: (root.width - self.width) / 2;
+            y: max(root.top-inset + 18px, (root.height - self.preferred-height) / 2);
+            width: min(root.width, 460px);
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 12px;
+            padding-left: 24px;
+            padding-right: 24px;
+            SoftTitle {
+                text: "Волна"; color: Palette.primary; font-weight: 700; font-size: 23px; horizontal-alignment: center;
+            }
+            SoftTitle {
+                text: "Вход в Яндекс Музыку"; color: Palette.fg; font-size: 26px; font-weight: 700; wrap: word-wrap; horizontal-alignment: center;
+            }
+            SoftTitle {
+                text: root.hint; color: Palette.muted; font-size: 16px; wrap: word-wrap; horizontal-alignment: center;
+            }
+            if root.device-active && root.device-code != "": VerticalLayout {
+                spacing: 10px;
+                Text { text: "Код устройства"; color: Palette.primary; font-size: 15px; horizontal-alignment: center; }
+                Rectangle {
+                    height: 70px; border-radius: 20px; background: Palette.container;
+                    accessible-role: button; accessible-label: "Копировать код";
+                    accessible-action-default => { root.copy-code(); }
+                    TouchArea { enabled: root.device-seconds > 0; clicked => { root.copy-code(); } }
+                    SoftTitle {
+                        text: root.device-code; color: Palette.primary; font-weight: 700; font-size: 28px;
+                        horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+                    }
+                }
+                if root.device-seconds > 0: Text {
+                    text: "Осталось " + root.device-seconds + " с"; color: Palette.muted; font-size: 13px;
+                    horizontal-alignment: center;
+                }
+                AuthAction {
+                    primary: true; caption: "Скопировать код и войти"; available: root.device-seconds > 0;
+                    activated => { root.open-login(); }
+                }
+            }
+            if !root.loading && root.device-active: AuthAction {
+                caption: "Получить новый код"; activated => { root.restart(); }
+            }
+            if !root.loading && !root.device-active: AuthAction {
+                primary: true; caption: "Получить код"; activated => { root.retry(); }
+            }
+            Text {
+                text: "Код вводится на ya.ru/device. Пароль Яндекс ID в приложении не запрашивается.";
+                color: Palette.muted; font-size: 12px; wrap: word-wrap; horizontal-alignment: center;
+            }
+
+        }
+    }
+}
+
+// Свайп «назад» от края Android отменяет касание, а Slint превращает отмену в обычное
+// отпускание, и кнопка под пальцем нажимается (#107). Касание от края, ушедшее внутрь,
+// забирает себе этот обработчик, а кнопке достаётся отмена.
+component EdgeSwipeGuard inherits Window {
+    // Зоны системных жестов: «назад» у боковых кромок, «домой» снизу. Жест
+    // «назад» начинают не у самой кромки, поэтому боковые полосы шире системных (#123).
+    property <length> edge: 48px;
+    SwipeGestureHandler {
+        width: root.width;
+        height: root.height;
+        handle-swipe-left: self.pressed-position.x > root.width - root.edge;
+        handle-swipe-right: self.pressed-position.x < root.edge;
+        handle-swipe-up: self.pressed-position.y > root.height - max(24px, root.safe-area-insets.bottom);
+        @children
+    }
+}
+
+export component App inherits EdgeSwipeGuard {
+    title: "Волна · Expressive";
+    background: Palette.surface;
+    animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
+    default-font-family: Prof.pc ? "Segoe UI" : "YS Text";
+    init => { ArtworkMeter.response = root.background-gain; Palette.motion = Prof.wave-motion; Palette.scene-width = self.width; Palette.scene-height = self.height; Palette.scene-ready = root.shader-ready; Palette.wallpaper = root.local-wallpaper; ShellGate.interactive = root.shell-interactive; }
+    changed width => { Palette.scene-width = self.width; }
+    changed height => { Palette.scene-height = self.height; }
+
+    in property <Icons> icons;
+    in property <bool> logged-in;
+    in property <bool> foreground-active: true;
+    // Native shader status and explicit redraw cadence (never an uncapped loop).
+    in property <bool> shader-ready;
+    in property <[color]> monet-dark-colors: [#11131b,#20232e,#363947,#bac4ff,#242e61,#e4e6f4,#c7c7d5,#8d91a4];
+    in property <[color]> monet-light-colors: [#f9f8ff,#eff0fb,#e1e3ee,#45558f,#ffffff,#181b25,#444957,#757b8d];
+    changed monet-dark-colors => { if self.monet-dark-colors.length==8 { Palette.monet-dark=self.monet-dark-colors; } }
+    changed monet-light-colors => { if self.monet-light-colors.length==8 { Palette.monet-light=self.monet-light-colors; } }
+
+    out property <color> shader-surface: Palette.surface;
+    out property <color> shader-ink: Palette.primary;
+    out property <color> shader-fg: Palette.fg;
+    out property <float> shader-level: ArtworkMeter.level;
+    callback redraw-background();
+    out property <bool> sphere-theme: Palette.sphere;
+    in property <int> deco-tap-revision;
+    changed shader-ready => { Palette.scene-ready = self.shader-ready; }
+    private property <image> local-wallpaper: Prof.wallpaper-image;
+    changed local-wallpaper => { Palette.wallpaper = self.local-wallpaper; }
+    Timer { interval: 50ms; running: root.shader-ready && !Palette.sphere && root.wave-moving; triggered => { if root.shader-ready && !Palette.sphere && root.wave-moving { root.redraw-background(); } } }
+
+    in-out property <int> expressive-theme: 0;
+    callback theme-changed(int);
+    changed expressive-theme => { Palette.index = clamp(self.expressive-theme,0,14); root.theme-changed(Palette.index); }
+    // Two-way UI selection, independent of color palette and reduced motion.
+    in-out property <bool> particle-background <=> ArtworkMeter.orb-mode;
+    callback particle-background-changed(bool);
+    changed particle-background => { root.particle-background-changed(self.particle-background); }
+    property <bool> appearance-open <=> Prof.appearance-open;
+    property <float> background-gain: Prof.background-response / 50.0;
+    changed background-gain => { ArtworkMeter.response = self.background-gain; }
+    property <bool> motion-enabled: Prof.wave-motion;
+    changed motion-enabled => { Palette.motion = self.motion-enabled; }
+    property <bool> native-shown: Pages.shown;
+    changed native-shown => { if !self.native-shown && self.home-screen == "collection" { self.home-screen = "home"; } }
+    // Reserve the same real page and dock geometry throughout the player transition.
+    property <bool> show-dock: root.logged-in && !root.auth-open && !Pages.viewer-open && root.home-screen != "player" && !root.appearance-open && Prof.screen == 0;
+    property <bool> shell-reveal: !player.open || player-swipe.swiping || player.y > 1px;
+    property <bool> shell-interactive: root.logged-in && !player.open && !player.visible && !player-swipe.swiping;
+    changed shell-interactive => { ShellGate.interactive = root.shell-interactive; }
+
+    property <int> home-reset;
+    property <length> meter-home-offset;
+    property <int> tab-selection: root.station-open ? 0 : root.home-screen == "search" || (Pages.page.search && Pages.shown) ? 1 :
+        root.home-screen == "collection" || (Pages.shown && root.tab == 3) ? 2 : 0;
+    function select-tab(i: int) {
+        if i == 0 { root.home-reset += 1; }
+        root.station-open = false; Prof.screen = 0;
+        root.home-category = -1;
+        if i == 1 && root.logged-in && Pages.shown && Pages.page.search { return; }
+        if root.logged-in { root.tab-clicked(i == 2 ? 3 : 0); }
+        if i == 1 && root.logged-in { root.home-screen = "home"; Pages.open-search(); return; }
+        root.home-screen = i == 0 ? "home" : i == 1 ? "search" : "collection";
+    }
+    function open-settings() {
+        if !root.logged-in || !root.shell-interactive { return; }
+        root.appearance-open = false;
+        Prof.settings-from-profile = false;
+        Prof.screen = 2;
+    }
+    function account() {
+        root.appearance-open = false;
+        if root.logged-in {
+            Prof.screen = 1;
+        } else {
+            root.auth-open = true;
+            // Вход начинается только после явного нажатия кнопки на закрытом экране.
+        }
+    }
+    in-out property <bool> auth-open: true;
+    property <bool> station-open;
+    property <string> home-screen: "home";
+    property <int> home-category: -1;
+    callback guest-hint();
+    changed logged-in => {
+        if self.logged-in {
+            self.auth-open = false; self.station-open = false;
+        } else {
+            // Lock immediately, without waiting for any exit animations. Close
+            // all player/account sheets so a later valid login starts clean.
+            self.auth-open = true; self.home-screen = "home"; self.home-category = -1; self.station-open = false;
+            self.appearance-open = false; self.exit-armed = false; Prof.screen = 0;
+            Prof.about-open = false; Prof.logout-open = false;
+            Pages.viewer-open = false; Pages.menu-open = false; Pages.pick-open = false;
+            Pages.about-open = false; Pages.artists-open = false; Pages.sort-open = false;
+            player.open = false; player.options-open = false; player.lyrics-full = false; player.queue-open = false;
+            player-swipe.reset(); menu.open = false; timer.open = false; devices.open = false; quality.open = false;
+        }
+    }
+
+    property <bool> rail: false;
+    property <bool> wide-wave: root.width >= 540px && root.width > root.height;
+    // Лёжа на планшете заголовок волны в левой колонке, и пятно встаёт над ним, а не посреди экрана.
+    // Пятно движется только на экране волны: под страницами и плеером его не видно.
+    out property <bool> wave-moving: root.logged-in && !root.auth-open && root.foreground-active && Palette.motion && ArtworkMeter.orb-mode
+        && Prof.screen == 0 && !root.appearance-open
+        && !player.dragging && !player.options-open && !player.lyrics-full && !player.queue-open && !Pages.viewer-open
+        && !menu.open && !timer.open && !devices.open && !quality.open && !Prof.logout-open && !Prof.about-open && !Pages.menu-open && !Pages.sort-open && !Pages.about-open && !Pages.artists-open && !Pages.pick-open;
+    // Светлый фон под системными панелями только у страниц: волна, плеер и вход тёмные.
+    out property <bool> light-bars: Palette.light && !root.auth-open && !Pages.viewer-open;
+    callback light-bars-changed(bool);
+    changed light-bars => { root.light-bars-changed(self.light-bars); }
+    out property <length> wave-shift: root.wide-wave ? root.rail-width + min(600px, (root.width - root.rail-width) * 0.52) / 2 - root.width / 2 : 0px;
+    property <length> rail-width: root.rail ? 88px : 0px;
+    // Вкладки 64 dp и системная навигация под ними: полоска жестов или три кнопки (#96).
+    property <length> nav-height: 72px + max(4px, root.safe-area-insets.bottom);
+    property <length> page-bottom: root.nav-height + (Now.has-track ? 66px : 0px);
+    in property <bool> login-available;
+    in property <bool> login-loading;
+    in property <bool> login-verifying;
+    in property <bool> login-pkce-waiting;
+    in property <bool> login-vault-ready;
+    in property <bool> login-pkce-available;
+    in property <bool> login-device-configured;
+    in property <bool> login-device-active;
+    in property <string> login-device-code;
+    in property <int> login-device-seconds;
+    in-out property <bool> login-config-open;
+    in-out property <bool> login-preflight-open;
+    in property <bool> login-preflight-public;
+    in property <bool> login-preflight-rs;
+    in property <bool> login-preflight-ready;
+    in property <string> login-code; // Legacy PKCE property kept empty.
+    in property <string> login-hint;
+    // Волну уже запускали: экран показывает исполнителя вместо большой кнопки Play.
+    property <bool> started: Now.has-track;
+    in property <[WheelCard]> wheel;
+
+
+    // 0 волна, 1 «Что послушать», 2 концерты, 3 коллекция.
+    in property <int> tab;
+    callback tab-clicked(int);
+    callback play-wheel(int);
+    callback open-login();
+    callback retry-login();
+    callback restart-login();
+    callback submit-login-code(string);
+    callback cancel-login();
+    callback check-app-permissions();
+    callback choose-app-scope(int);
+    callback cancel-app-permissions();
+    callback save-pkce-config(string);
+    callback save-device-config(string,string);
+    callback start-device-login();
+    callback copy-device-code();
+    callback open-device-login();
+    callback cancel-device-login();
+    callback reset-pkce-config();
+    callback retry-pkce-vault();
+    // Плеер что-то поменял: перечитать его состояние.
+    callback refresh();
+
+
+
+    // Actual native theme shader supplies the full-window scene after the
+    // renderer's clear. Keep a bounded monochrome local fallback for other backends.
+    property <bool> orb-shell-visible: root.logged-in && !root.auth-open && !Pages.viewer-open;
+    property <bool> orb-wave-page: root.station-open || (!Pages.shown && root.home-screen=="home" && root.home-category<0);
+    property <bool> orb-live: root.wave-moving && root.orb-shell-visible;
+    if !Palette.sphere && !root.shader-ready: OrbBackdrop {
+        x:0px; y:0px; width:root.width; height:root.height;
+        visible:root.orb-shell-visible;
+        center-x:root.width/2; center-y:root.height/2;
+        footer-from:root.show-dock ? max(0px,root.height - root.page-bottom - 100px) : root.height;
+        header-to:max(12px,root.safe-area-insets.top)+60px;
+        mask-center:root.orb-wave-page;
+        opacity:root.orb-wave-page ? 0.9 : 0.45;
+        animate opacity { duration:Palette.motion ? 180ms : 0ms; easing:ease-in-out; }
+        active:self.visible && root.foreground-active && !player.dragging;
+        moving:root.orb-live;
+    }
+    // User-selected wallpaper is local, with a tonal scrim. Part of the active
+    // theme remains visible beneath it rather than replacing the live shader.
+    if root.logged-in && root.local-wallpaper.width > 0: Image {
+        x:0px; y:0px; width:root.width; height:root.height;
+        image-fit:cover; source:root.local-wallpaper; opacity:0.62;
+    }
+    if root.logged-in && root.local-wallpaper.width > 0: Rectangle {
+        x:0px; y:0px; width:root.width; height:root.height;
+        background:@linear-gradient(180deg,Palette.surface.with-alpha(0.52),Palette.surface.with-alpha(0.32),Palette.surface.with-alpha(0.78));
+    }
+    if Palette.sphere && root.logged-in: DecoSphere {
+        width: root.width; height: root.height;
+        active: root.foreground-active && root.orb-shell-visible;
+        moving: root.wave-moving;
+        sound-level: ArtworkMeter.level;
+        tap-revision: root.deco-tap-revision;
+    }
+    if !root.logged-in: LoginScreen {
+        width: root.width;
+        height: root.height;
+        hint: root.login-hint;
+        loading: root.login-loading;
+        device-active: root.login-device-active;
+        device-code: root.login-device-code;
+        device-seconds: root.login-device-seconds;
+        top-inset: max(20px, root.safe-area-insets.top);
+        bottom-inset: max(20px, root.safe-area-insets.bottom);
+        logo: root.icons.logo;
+        open-login => { root.open-login(); }
+        copy-code => { root.copy-device-code(); }
+        retry => { root.retry-login(); }
+        restart => { root.restart-login(); }
+    }
+
+    if root.logged-in && !Pages.shown && !root.station-open: wave := Rectangle {
+        wave-entry := Entrance { }
+        opacity: 0.3 + 0.7 * wave-entry.amount;
+        x: root.rail-width;
+        // Элемент без y Slint ставит по центру родителя (#256).
+        y: 0;
+        width: root.width - self.x;
+        height: root.height - (root.show-dock ? root.page-bottom : 0px);
+        visible: root.shell-reveal && !root.appearance-open && Prof.screen == 0;
+        // Нижние карточки колеса не заходят на вкладки (#120).
+        clip: true;
+
+        property <length> header-y: max(root.safe-area-insets.top + 6px, 16px);
+        property <length> track-y: max(header-y + 54px,min(self.height - 70px,self.height*0.79));
+        property <length> art-size: max(0px,min(318px,self.width*0.61,track-y - header-y - 118px));
+        property <length> play-y: track-y - art-size - 18px;
+        Rectangle {
+            x:(wave.width - self.width)/2; y:0px; width:min(560px,wave.width); height:wave.height;
+            Rectangle {
+                x:14px; y:wave.header-y; width:46px; height:46px; border-radius:23px; background:Palette.container;
+                Image { width:23px; height:23px; source:Glyph.menu; colorize:Palette.fg; }
+                accessible-role:button; accessible-label:"Настройки";
+                TouchArea { clicked => { root.open-settings(); } }
+            }
+            if root.started: Rectangle {
+                x:65px; width:parent.width - 130px; y:wave.header-y; height:46px;
+                SoftTitle { width:parent.width; height:parent.height; text:Now.pill == "" ? "Моя волна" : Now.pill;
+                    color:Palette.primary; font-size:16px; font-weight:700; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
+                TouchArea { enabled:Now.pill != ""; clicked => { Now.back-to-wave(); } }
+            }
+            if !root.started: Rectangle {
+                x:0px; y:max(wave.header-y + 52px,(wave.height - self.height)/2); height:166px; width:parent.width;
+                Text { y:0px; width:parent.width; horizontal-alignment:center; text:"Моя волна"; color:Palette.fg;
+                    font-size:min(parent.width/8,52px); font-weight:900; }
+                Rectangle { y:70px; width:92px; height:92px; border-radius:46px; background:Palette.primary;
+                    Image { width:40px; height:40px; source:Glyph.play-solid; colorize:Palette.on-primary; }
+                    accessible-role:button; accessible-label:"Запустить Мою волну";
+                    TouchArea { clicked => { Now.play-pause(); } }
+                }
+            }
+            if root.started && wave.art-size > 0px: Rectangle {
+                y:wave.play-y - 54px; x:12px; width:parent.width - 24px; height:48px;
+                SoftTitle { width:parent.width; height:parent.height; text:Now.artists; color:Palette.fg;
+                    font-size:min(34px,parent.width/11); font-weight:800; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
+                TouchArea { clicked => { Now.open-artist(-1); } }
+            }
+            if root.started && wave.art-size > 0px: Rectangle {
+                property <float> beat: root.foreground-active && Palette.motion && Now.playing && Prof.cover-motion ? ArtworkMeter.pulse : 0;
+                width:wave.art-size*(1 + self.beat*0.024); height:self.width;
+                x:(parent.width - self.width)/2; y:wave.play-y + (wave.art-size - self.height)/2;
+                border-radius:min(28px,self.width/8); clip:true;
+                TrackArt { width:parent.width; height:parent.height; revision:Now.track-revision; reverse:Now.reverse-track;
+                    art:Now.cover-big.width > 0 ? Now.cover-big : Now.cover; smooth:Palette.motion && root.foreground-active; }
+                TouchArea { clicked => { player.open=true; } }
+            }
+
+            if root.started: Rectangle {
+                x: root.started ? 92.2px : 32px;
+                y: wave.track-y;
+                width: parent.width - (root.started ? 184.4px : 64px);
+                height: 56px;
+                border-radius: 28px;
+                clip: true;
+                background: Palette.light ? Palette.container : #ffffff14;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Now.progress, 0, 1);
+                    height: parent.height;
+                    background: Palette.light ? Palette.container : #ffffff14;
+                }
+                HorizontalLayout {
+                    x: (root.started ? 16px : 56px) + plate-swipe.shift;
+                    width: parent.width - 2 * (root.started ? 16px : 56px);
+                    animate x { duration: plate-swipe.swiping ? 0ms : 200ms; }
+                    alignment: center;
+                    spacing: 6px;
+                    Text {
+                        text: Now.title != "" ? Now.title : Now.status;
+                        color: Palette.fg;
+                        font-family: "YS Music Headline";
+                        font-weight: 700;
+                        font-size: 17px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if Now.explicit: Image {
+                        y: (56px - 16px) / 2;
+                        width: 16px;
+                        height: 16px;
+                        source: root.icons.explicit;
+                        colorize: Palette.fg;
+                    }
+                }
+                // Плашку листают вбок, как обложку в плеере: влево следующий трек, вправо предыдущий.
+                // Сдвиг считает сама TouchArea: из SwipeGestureHandler касание доходило до неё тапом (#241).
+                plate-swipe := TouchArea {
+                    property <length> shift: self.pressed && Now.has-track ? self.mouse-x - self.pressed-x : 0px;
+                    property <bool> swiping: self.pressed;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.up && Now.has-track {
+                            if self.mouse-x - self.pressed-x < -60px {
+                                Now.next();
+                            } else if self.mouse-x - self.pressed-x > 60px {
+                                Now.prev();
+                            }
+                        }
+                    }
+                    clicked => {
+                        if Now.has-track && abs(self.mouse-x - self.pressed-x) <= 60px {
+                            player.open = true;
+                        }
+                    }
+                }
+            }
+            if root.started: Rectangle {
+                x: 32px;
+                y: wave.track-y;
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: Palette.light ? Palette.container : #ffffff14;
+                Image {
+                    source: Now.playing ? root.icons.pause : root.icons.play;
+                    width: 28px;
+                    height: 28px;
+                    colorize: Palette.light ? Palette.fg : #ffffffcc;
+                }
+                TouchArea {
+                    clicked => { Now.play-pause(); }
+                }
+            }
+            if root.started: Rectangle {
+                x: parent.width - 88px;
+                y: wave.track-y;
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: Palette.light ? Palette.container : #ffffff14;
+                Image {
+                    source: Now.liked ? root.icons.liked : root.icons.like;
+                    width: 24px;
+                    height: 24px;
+                    colorize: Now.liked ? Palette.primary : (Palette.light ? Palette.fg : #ffffffcc);
+                }
+                TouchArea {
+                    clicked => { Now.like(); }
+                }
+            }
+
+        }
+
+    }
+    if root.logged-in && root.station-open: stations := Rectangle {
+        visible: root.shell-reveal && Prof.screen == 0;
+        x:(root.width - self.width)/2; width:min(640px,root.width);
+        y:max(16px,root.safe-area-insets.top + 8px); height:max(0px,root.height - self.y - root.page-bottom);
+        reveal := Entrance { }
+        opacity:reveal.amount;
+        Rectangle { x:10px; y:0px; width:48px; height:48px; border-radius:24px; background:Palette.container;
+            Image { width:24px; height:24px; source:Glyph.chevron-left; colorize:Palette.fg; }
+            TouchArea { clicked => { root.station-open=false; } }
+        }
+        Text { x:74px; y:0px; height:48px; text:"Радио"; color:Palette.fg; font-size:26px; font-weight:800; vertical-alignment:center; }
+        Flickable {
+            x:14px; y:64px; width:parent.width - 28px; height:max(0px,parent.height - 64px);
+            content-width:self.width; content-height:max(self.height,(root.wheel.length + 1)*80px);
+            for k in (root.wheel.length + 1): Rectangle {
+                x:0px; y:k*80px; width:stations.width - 28px; height:72px; border-radius:22px;
+                background:k == 0 ? Palette.primary : Palette.container.with-alpha(0.94);
+                if k > 0: Cover { x:10px; width:52px; height:52px; radius:14px; source:root.wheel[k - 1].cover; }
+                if k == 0: Image { x:21px; width:30px; height:30px; source:Glyph.radio; colorize:Palette.on-primary; }
+                Text { x:76px; y:k > 0 && root.wheel[k - 1].description != "" ? 12px : 23px; height:26px; width:parent.width - 120px;
+                    text:k == 0 ? "Моя волна" : root.wheel[k - 1].name; color:k == 0 ? Palette.on-primary : Palette.fg; font-weight:700; font-size:17px; overflow:elide; }
+                if k > 0: Text { x:76px; y:39px; width:parent.width - 120px; text:root.wheel[k - 1].description; color:Palette.muted; font-size:13px; overflow:elide; }
+                Image { x:parent.width - 36px; width:20px; height:20px; source:Glyph.play-solid; colorize:k == 0 ? Palette.on-primary : Palette.primary; }
+                TouchArea { clicked => { if k == 0 { Now.back-to-wave(); } else { root.play-wheel(k - 1); } root.select-tab(0); } }
+            }
+        }
+    }
+
+    if root.logged-in && Pages.shown: PageView {
+        visible: !root.station-open && Prof.screen == 0 && root.shell-reveal && !root.appearance-open;
+        x: Pages.viewer-open ? 0px : root.rail-width;
+        width: root.width - self.x;
+        height: root.height;
+        icons: root.icons;
+        bottom: root.page-bottom;
+        safe-top: max(12px,root.safe-area-insets.top);
+        open-radio => { root.station-open = true; }
+        open-settings => { root.open-settings(); }
+    }
+
+    if root.logged-in && Prof.screen > 0: ProfileScreens {
+        visible: root.shell-reveal && !root.appearance-open;
+        x: root.rail-width;
+        width: root.width - self.x;
+        height: root.height;
+        icons: root.icons;
+        bottom: root.show-dock ? root.page-bottom : max(8px,root.safe-area-insets.bottom);
+        choose-theme(i) => { root.expressive-theme = i; }
+    }
+
+    if root.show-dock && root.shell-reveal: ExpressiveDock {
+        x: 0px; y: root.height - root.page-bottom; width: root.width; height: root.page-bottom;
+        bottom-inset: max(4px, root.safe-area-insets.bottom); selected: root.tab-selection;
+        has-track: Now.has-track; playing: Now.playing; title: Now.title; artist: Now.artists; cover: Now.cover; progress: Now.progress; revision:Now.track-revision; reverse:Now.reverse-track;
+        select(i) => { if root.shell-interactive { root.select-tab(i); } }
+        open-player => { if root.shell-interactive && Now.has-track { player.open = true; } }
+        toggle-play => { if root.shell-interactive && root.logged-in { Now.play-pause(); } }
+    }
+    // The true underlying page is shown during opening/dragging/closing, but
+    // this hit shield prevents accidental actions on the exposed area.
+    Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        visible: root.logged-in;
+    if root.logged-in && (player.visible || player-swipe.swiping): TouchArea {
+        x:0px; y:0px; width:root.width; height:root.height;
+        scroll-event(e) => { accept }
+    }
+    // A single, window-anchored recognizer owns the cover/header gesture.
+    // Lock the dominant axis; horizontal skips and vertical dismissal must not
+    // both fire, or steal the seek rail, queue, options or scrolling controls.
+    player-swipe := SwipeGestureHandler {
+        x:0px; y:0px; width:root.width; height:root.height;
+        enabled: root.logged-in && (player.open || self.swiping);
+        axis-dominance:1.12;
+        property <bool> down-area: player.at-top && self.pressed-position.y < player.dismiss-bottom;
+        property <bool> track-area: player.track-swipe-enabled && self.pressed-position.y >= player.track-swipe-top && self.pressed-position.y < player.dismiss-bottom
+            && self.pressed-position.x >= 40px && self.pressed-position.x <= root.width - 40px;
+        property <int> axis; // 0 undecided, 1 down, 2 horizontal
+        property <length> drag-distance;
+        property <duration> start-tick;
+        property <bool> committed;
+        property <length> dismiss-distance: clamp(root.height*0.15,96px,156px);
+        property <length> dx: self.current-position.x - self.pressed-position.x;
+        property <length> dy: self.current-position.y - self.pressed-position.y;
+        handle-swipe-down: self.down-area;
+        handle-swipe-left: self.track-area;
+        handle-swipe-right: self.track-area;
+
+        function reset() { self.axis=0; self.drag-distance=0px; self.committed=false; }
+        moved => {
+            if root.logged-in && self.swiping && !self.committed {
+                if self.axis==0 {
+                    if self.down-area && self.dy>0px && self.dy>abs(self.dx)*1.12 {
+                        self.axis=1; self.start-tick=animation-tick();
+                    } else if self.track-area && abs(self.dx)>abs(self.dy)*1.12 {
+                        self.axis=2; self.start-tick=animation-tick();
+                    }
+                }
+                if self.axis==1 {
+                    self.drag-distance=clamp(self.dy,0px,root.height);
+                    // A very deep, unambiguous drag is an explicit dismissal;
+                    // commit before Android's bottom system region can cancel it.
+                    if self.drag-distance >= root.height*0.68 {
+                        self.committed=true; player.open=false;
+                    }
+                }
+            }
+        }
+        swiped => {
+            if root.logged-in && !self.committed {
+                if self.axis==1 {
+                    if self.dy >= self.dismiss-distance || (self.dy>=72px && animation-tick()-self.start-tick < 210ms) {
+                        player.open=false;
+                    }
+                } else if self.axis==2 {
+                    if self.dx < -64px { Now.next(); }
+                    else if self.dx > 64px { Now.prev(); }
+                }
+            }
+            self.reset();
+        }
+        cancelled => { self.reset(); }
+        player := Player {
+            desktop: Prof.pc;
+            x:0px; width:root.width; height:root.height;
+            changed open => { if self.open { back.focus(); } }
+            animate-backdrop: root.foreground-active && Prof.wave-motion;
+            foreground-active: root.foreground-active;
+            cover-motion: Prof.cover-motion;
+            swiping-track: player-swipe.swiping && player-swipe.axis == 2;
+            track-offset: player-swipe.dx;
+            dragging: player-swipe.swiping && player-swipe.axis==1 && !player-swipe.committed;
+            drag: player-swipe.drag-distance;
+            open-menu => { menu.open = true; }
+            open-pick => { Pages.pick-current(); }
+            open-timer => { timer.open = true; }
+            open-quality => { quality.open = true; }
+            open-devices => { devices.open = true; Now.load-devices(); }
+        }
+    }
+    menu := MenuSheet {
+        width: root.width;
+        height: root.height;
+        lyrics => {
+            Now.lyrics-mode = true;
+            player.lyrics-full = true;
+        }
+    }
+    TrackSheet {
+        width: root.width;
+        height: root.height;
+    }
+    PickSheet {
+        width: root.width;
+        height: root.height;
+    }
+    ArtistsSheet {
+        width: root.width;
+        height: root.height;
+    }
+    AboutSheet {
+        width: root.width;
+        height: root.height;
+    }
+    SortSheet {
+        width: root.width;
+        height: root.height;
+    }
+    quality := QualitySheet {
+        width: root.width;
+        height: root.height;
+    }
+    devices := DevicesSheet {
+        width: root.width;
+        height: root.height;
+    }
+    timer := TimerSheet {
+        width: root.width;
+        height: root.height;
+    }
+
+    if root.logged-in && Prof.about-open: AboutPage {
+        width: root.width;
+        height: root.height;
+    }
+    LogoutSheet {
+        width: root.width;
+        height: root.height;
+    }
+    }
+
+    // Root Back is intentional only if repeated in a short time window.
+    callback background-app();
+    property <bool> exit-armed: false;
+    property <bool> at-home-root: root.home-screen == "home" && root.home-category < 0
+        && !root.auth-open && !root.station-open && !Pages.shown && Prof.screen == 0
+        && !root.appearance-open && !player.open && !Prof.logout-open && !Prof.about-open
+        && !Pages.sort-open && !Pages.about-open && !Pages.artists-open && !Pages.pick-open
+        && !Pages.menu-open && !Pages.viewer-open && !menu.open && !quality.open && !devices.open && !timer.open;
+    VisualDriver {
+        thumb: Now.has-track ? Now.cover : root.empty-meter-art;
+        active: Now.has-track && Now.playing && root.foreground-active && root.logged-in
+            && !root.auth-open && !root.appearance-open && Prof.screen == 0 && !menu.open && !timer.open && !devices.open && !quality.open
+            && !Prof.logout-open && !Prof.about-open && !Pages.menu-open && !Pages.viewer-open && !Pages.sort-open && !Pages.about-open
+            && !Pages.artists-open && !Pages.pick-open
+            && ((player.meter-backdrop && Prof.cover-motion && !(Now.lyrics-mode && Now.has-lyrics))
+                || (Palette.motion && (Palette.sphere || root.shader-ready || OrbPainter.ready) && root.wave-moving));
+        fast: player.meter-backdrop && Prof.cover-motion;
+    }
+    private property <image> empty-meter-art;
+    changed at-home-root => { if !self.at-home-root { self.exit-armed = false; } }
+    changed foreground-active => { if !self.foreground-active { self.exit-armed = false; } }
+    Timer { interval: 1800ms; running: root.exit-armed; triggered => { root.exit-armed = false; } }
+
+    if root.logged-in && (Now.toast != "" || root.exit-armed): Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - (player.open ? 40px : root.page-bottom);
+        width: min(root.width - 32px, 560px);
+        height: max(48px, toast-text.preferred-height + 24px);
+        border-radius: 14px;
+        background: #333336;
+        toast-text := Text {
+            x: 16px;
+            width: parent.width - 32px;
+            text: root.exit-armed ? "Нажмите «Назад» ещё раз, чтобы свернуть" : Now.toast;
+            color: #fff;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+    }
+
+    // Called directly on the event loop by Android's committed Back. No dependency
+    // on the last focused Slint item. Dismiss exactly one visible surface.
+    public function handle-back() {
+        if !root.foreground-active { return; }
+        if !root.logged-in {
+            root.exit-armed = false;
+            if root.login-device-active { root.cancel-device-login(); return; }
+            if root.login-loading { root.cancel-login(); return; }
+            root.background-app(); return;
+        }
+        if Prof.logout-open {
+            Prof.logout-open = false;
+        } else if Prof.about-open {
+            Prof.about-open = false;
+        } else if timer.open {
+            timer.open = false;
+        } else if devices.open {
+            devices.open = false;
+        } else if quality.open {
+            quality.open = false;
+        } else if Pages.sort-open {
+            Pages.sort-open = false;
+        } else if Pages.about-open {
+            Pages.about-open = false;
+        } else if Pages.artists-open {
+            Pages.artists-open = false;
+        } else if Pages.pick-open {
+            Pages.pick-open = false;
+        } else if Pages.menu-open {
+            Pages.menu-open = false;
+        } else if menu.open {
+            menu.open = false;
+        } else if player.open {
+            if player.options-open { player.options-open = false; }
+            else if player.lyrics-full { player.lyrics-full = false; }
+            else if player.queue-open { player.queue-open = false; }
+            else { player.open = false; }
+        } else if root.appearance-open {
+            root.appearance-open = false;
+        } else if Prof.screen > 0 {
+            Prof.back();
+        } else if root.auth-open {
+            root.background-app();
+        } else if root.station-open {
+            root.station-open = false;
+        } else if Pages.viewer-open {
+            Pages.viewer-open = false;
+        } else if Pages.shown {
+            Pages.back();
+        } else if root.home-screen != "home" || root.home-category >= 0 {
+            root.home-screen = "home"; root.home-category = -1;
+        } else {
+            if root.exit-armed {
+                root.exit-armed = false;
+                root.background-app();
+            } else {
+                root.exit-armed = true;
+            }
+            return;
+        }
+        root.exit-armed = false;
+        back.focus();
+    }
+
+    // Keyboard/testing fallback only; actual Android Back is intercepted in the
+    // native backend and never reaches this focus-dependent path.
+    back := FocusScope {
+        width: 0;
+        height: 0;
+        key-pressed(e) => {
+            if e.text != Key.Back && e.text != Key.Escape { return reject; }
+            root.handle-back();
+            accept
+        }
+    }
+    forward-focus: back;
+
+    public function refocus() {
+        back.focus();
+    }
+}

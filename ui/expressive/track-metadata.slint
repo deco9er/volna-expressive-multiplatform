@@ -1,0 +1,88 @@
+// Two fixed slots, independent of the transport layout. Only real track
+// changes crossfade. Reduced motion, initial load and logout always snap.
+struct MetaContent { revision:string, title:string, artists:string }
+component MetaLines inherits Rectangle {
+    in property <MetaContent> data;
+    in property <bool> centered;
+    in property <length> title-size;
+    in property <length> subtitle-size;
+    in property <length> title-height;
+    in property <length> subtitle-top;
+    in property <int> title-weight;
+    in property <color> ink;
+    in property <color> subtle;
+    Text {
+        x:0px; y:0px; width:parent.width; height:root.title-height;
+        text:root.data.title; color:root.ink; font-size:root.title-size;
+        font-weight:root.title-weight; horizontal-alignment:root.centered ? center : left; vertical-alignment:center; overflow:elide; accessible-role:none;
+    }
+    Text {
+        x:0px; y:root.subtitle-top; width:parent.width; height:max(0px,parent.height - self.y);
+        text:root.data.artists; color:root.subtle; font-size:root.subtitle-size;
+        horizontal-alignment:root.centered ? center : left; vertical-alignment:center; overflow:elide; accessible-role:none;
+    }
+}
+
+export component TrackMetadata inherits Rectangle {
+    in property <string> revision;
+    in property <string> title;
+    in property <string> artists;
+    in property <bool> smooth;
+    in property <bool> centered: true;
+    clip: true;
+    in property <length> title-size:34px;
+    in property <length> subtitle-size:18px;
+    in property <length> title-height:44px;
+    in property <length> subtitle-top:46px;
+    in property <int> title-weight:730;
+    in property <color> ink;
+    in property <color> subtle;
+
+    private property <MetaContent> requested:{ revision:root.revision, title:root.title, artists:root.artists };
+    private property <MetaContent> slot-a;
+    private property <MetaContent> slot-b;
+    private property <bool> toward-b;
+    private property <float> weight:root.toward-b ? 1 : 0;
+    animate weight {duration:root.smooth ? 320ms : 0ms; easing:cubic-bezier(0.32,0,0.18,1);}
+    private property <float> mix:root.smooth ? root.weight : root.toward-b ? 1 : 0;
+    accessible-role:text;
+    accessible-label:root.artists == "" ? root.title : root.title + ", " + root.artists;
+
+    function snap() {
+        root.slot-a=root.requested;
+        root.slot-b=root.requested;
+    }
+    init => { root.snap(); }
+    changed smooth => { if !root.smooth { root.snap(); } }
+    changed requested => {
+        if !root.smooth || root.revision == "" || (root.slot-a.revision == "" && root.slot-b.revision == "") {
+            root.snap();
+        } else if (root.toward-b ? root.slot-b.revision : root.slot-a.revision) == root.revision {
+            // Metadata can arrive later than the ID. Correct the target in place.
+            if root.toward-b { root.slot-b=root.requested; } else { root.slot-a=root.requested; }
+        } else if (root.toward-b ? root.slot-b.title : root.slot-a.title) == root.title &&
+                  (root.toward-b ? root.slot-b.artists : root.slot-a.artists) == root.artists {
+            root.snap();
+        } else if root.mix < 0.5 {
+            root.slot-b=root.requested;
+            root.toward-b=true;
+        } else {
+            root.slot-a=root.requested;
+            root.toward-b=false;
+        }
+    }
+
+    // Only draw the incoming slot at rest. No perpetual animation clock.
+    if root.mix < 1: MetaLines {
+        centered:root.centered; y:(root.toward-b ? -1 : 1)*root.mix*9px;
+        width:root.width; height:root.height; opacity:1 - root.mix; data:root.slot-a;
+        title-size:root.title-size; subtitle-size:root.subtitle-size; title-height:root.title-height;
+        subtitle-top:root.subtitle-top; title-weight:root.title-weight; ink:root.ink; subtle:root.subtle;
+    }
+    if root.mix > 0: MetaLines {
+        centered:root.centered; y:(root.toward-b ? 1 : -1)*(1 - root.mix)*9px;
+        width:root.width; height:root.height; opacity:root.mix; data:root.slot-b;
+        title-size:root.title-size; subtitle-size:root.subtitle-size; title-height:root.title-height;
+        subtitle-top:root.subtitle-top; title-weight:root.title-weight; ink:root.ink; subtle:root.subtle;
+    }
+}

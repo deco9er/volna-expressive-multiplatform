@@ -1,0 +1,288 @@
+import { ArtworkMeter } from "art-visuals.slint";
+import { Md3Seek } from "md3-seek.slint";
+import { ShellGate } from "shell-gate.slint";
+import { ArtBackdrop } from "art-backdrop.slint";
+import { GlassScene, GlassLens } from "glass.slint";
+import { Palette } from "palette.slint";
+import { Glyph } from "assets.slint";
+
+// The reference artwork is not embedded. These screens use the same local CC0 photography
+// and ISC-licensed Lucide icons as the home page; no media is requested on opening the page.
+component Press inherits Rectangle {
+    in property <string> label;
+    callback activate();
+    out property <bool> pressed: tap.pressed;
+    out property <bool> has-hover: tap.has-hover;
+    accessible-role: button;
+    accessible-label: root.label; accessible-enabled:ShellGate.interactive;
+    accessible-action-default => { if ShellGate.interactive {root.activate();} }
+    forward-focus: keys;
+    keys := FocusScope { enabled:ShellGate.interactive;
+        key-pressed(ev) => {
+            if ev.text == "\n" || ev.text == " " { root.activate(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle { border-radius: 12px; border-width: keys.has-visible-focus ? 2px : 0px; border-color: Palette.primary; }
+    tap := TouchArea { enabled:ShellGate.interactive; mouse-cursor:pointer; clicked => { keys.focus(); root.activate(); } }
+}
+component RoundButton inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <length> glyph-size: 23px;
+    in property <color> tint: Palette.fg;
+    in property <color> fill: transparent;
+    callback activate();
+    border-radius: min(self.width, self.height)/2;
+    background: hit.pressed ? root.tint.with-alpha(0.23) : hit.has-hover ? root.tint.with-alpha(0.12) : root.fill;
+    if Palette.glass: GlassLens { radius: parent.border-radius; material: "clear"; sample-scene: false; strong: true; active: hit.pressed; }
+    Image { x:(parent.width - self.width)/2; y:(parent.height - self.height)/2; width:root.glyph-size; height:self.width; source:root.glyph; colorize:root.tint; }
+    hit := Press { label: root.label; activate => { root.activate(); } }
+}
+component Heading inherits Text {
+    color: Palette.fg; font-weight: 750; font-size: 23px; overflow: elide; vertical-alignment:center;
+}
+component Tile inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    in property <image> glyph;
+    callback activate();
+    private property <color> tint: [#fff4ff,#253209,#3a142c,#f8f2ff][root.kind];
+    border-radius: 24px;
+    background: [#8b57cd,#c5d76b,#f17fbd,#6665ce][root.kind];
+    Image {
+        x: parent.width - self.width - 16px; y: 12px; width: 35px; height:self.width;
+        source:root.glyph; colorize:root.tint.with-alpha(0.9);
+    }
+    Text {
+        x:14px; y:parent.height - self.height - 12px; width: parent.width - 23px; height:root.kind==1 ? 46px : 24px;
+        text:root.kind==1 ? "Подборки по\nнастроению" : root.label; font-size:root.width<155px ? 14px : 16px; font-weight:690;
+        color:root.tint; vertical-alignment:center; wrap:no-wrap; overflow:elide;
+    }
+    hit := Press { label:root.label; activate => { root.activate(); } }
+}
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <color> tint:Palette.primary;
+    callback activate();
+    border-radius:22px; background:hit.pressed ? Palette.raised : Palette.container;
+    Image { x:13px; y:(parent.height - self.height)/2; width:17px; height:17px; source:root.glyph; colorize:root.tint; }
+    Text { x:40px; width:parent.width - self.x - 6px; height:parent.height; text:root.label; overflow:elide; color:Palette.fg; font-size:14px; font-weight:600; vertical-alignment:center; }
+    hit := Press { label:root.label; activate => { root.activate(); } }
+}
+component PhotoCard inherits Rectangle {
+    in property <string> label;
+    in property <image> photo;
+    callback activate();
+    border-radius:22px; clip:true; background:#392b43;
+    Image { width:parent.width; height:parent.height; source:root.photo; image-fit:ImageFit.cover; }
+    Rectangle { background:@linear-gradient(180deg,#100d1700 30%,#100d17dc 100%); }
+    Text { x:13px; y:parent.height - self.height - 13px; height:38px; width:parent.width - 24px; text:root.label; color:#fff9fc; font-size:16px; font-weight:725; wrap:word-wrap; overflow:elide; vertical-alignment:bottom; }
+    Press { label:root.label; activate => { root.activate(); } }
+}
+// A plain, direct list row with one action; no repeated raised box.
+component Row inherits Rectangle {
+    in property <string> label;
+    in property <string> note;
+    in property <image> glyph;
+    in property <color> tint: Palette.primary;
+    in property <color> tile: Palette.container;
+    callback activate();
+    height: 55px; border-radius: 12px; background: hit.pressed ? Palette.fg.with-alpha(0.055) : transparent;
+    Image { x: 7px; y: (parent.height - self.height)/2; width: 23px; height: 23px; source: root.glyph; colorize: root.tint; }
+    Text { x: 46px; y: root.note=="" ? (parent.height - self.height)/2 : 7px; height: 23px; width: parent.width - self.x - 31px; text: root.label; font-size: 15px; font-weight: 500; color: Palette.fg; overflow: elide; vertical-alignment:center; }
+    if root.note!="": Text { x: 46px; y: 29px; height: 19px; width: parent.width - self.x - 31px; text: root.note; font-size: 12px; color: Palette.muted; overflow:elide; }
+    Image { x: parent.width - 22px; y: (parent.height - self.height)/2; width: 16px; height:16px; source:Glyph.chevron-right; colorize: Palette.muted; }
+    Rectangle { x:46px; y:parent.height - 1px; width: parent.width - 47px; height:1px; background: Palette.outline.with-alpha(0.25); }
+    hit := Press { label:root.label; activate => { root.activate(); } }
+}
+
+// Recent search terms live only in this running app. No storage or sync.
+export global SearchSession {
+    in-out property <string> first;
+    in-out property <string> second;
+    in-out property <string> third;
+    out property <int> count: (first!="" ? 1:0)+(second!="" ? 1:0)+(third!="" ? 1:0);
+    public function remember(value:string) {
+        if value!="" && value!=first { 
+            if value==second { second=first; }
+            else if value==third { third=second; second=first; }
+            else { third=second; second=first; }
+            first=value;
+        }
+    }
+    public function clear() { first=""; second=""; third=""; }
+}
+
+export component DetailPage inherits Rectangle {
+    in property <string> mode:"search";
+    in property <string> title;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> has-track:false;
+    in property <bool> playing:false;
+    in property <bool> liked:false;
+    in property <bool> guest:true;
+    in property <bool> animate-backdrop;
+    in property <float> progress:0;
+    in property <int> duration-ms:0;
+    callback route(string);
+    callback query(string);
+    callback seek(float);
+    in property <string> track-revision; callback seek-current(float,string);
+    private property <float> fraction: clamp(root.progress,0,1);
+    private property <string> search-text:"";
+    private property <length> pad: root.width<600px ? 18px : 42px;
+    private property <length> area: max(1px,min(870px,root.width - 2*root.pad));
+    private property <length> base-x:(root.width - root.area)/2;
+    private property <length> tile-w:(root.area - 10px)/2;
+    private property <length> tile-h: root.width<350px ? 99px : 104px;
+    private property <length> section-y:158px+2*root.tile-h+10px;
+    private property <string> needle:root.search-text.to-lowercase();
+    private property <bool> f0: root.matches("новые открытия что послушать инди открытия сниппеты");
+    private property <bool> f1: root.matches("спокойствие фон для учёбы настроение подборки по настроению учёба учеба учебы");
+    private property <bool> f2: root.matches("энергия дня жанры хиты 2025");
+    private property <bool> f3: root.matches("вечерний вайб новые релизы вечер");
+    private property <int> match-count: (root.f0 ? 1:0)+(root.f1 ? 1:0)+(root.f2 ? 1:0)+(root.f3 ? 1:0);
+    pure function matches(tags:string)->bool { return root.needle!="" && tags.replace-all(root.needle,"")!=tags; }
+    function submit(term:string) { if term!="" { SearchSession.remember(term); if !root.guest { root.query(term); } } }
+    pure function stamp(ms:float)->string {
+        return "\{floor(max(0,ms)/60000)}:\{mod(floor(max(0,ms)/10000),6)}\{mod(floor(max(0,ms)/1000),10)}";
+    }
+    background:Palette.glass || ArtworkMeter.orb-mode ? transparent : Palette.surface; clip:true;
+    if root.mode=="search": scroll := Flickable {
+        width:root.width; height:root.height; content-width:self.width;
+        content-height:max(self.height,root.search-text=="" ? 424px + (SearchSession.count>0 ? SearchSession.count*49px : 35px) : 222px+root.match-count*63px);
+        Rectangle { x:root.base-x; y:0; width:root.area; height:scroll.content-height;
+            Heading { x:0; y:12px; width:parent.width; height:44px; font-size:29px; text:"Поиск"; }
+            bar := Rectangle { x:0; y:70px; width:parent.width; height:54px; border-radius:27px;
+                background: Palette.glass ? transparent : Palette.container;
+                if Palette.glass: GlassLens { radius:27px; material:"regular"; strong:input.has-focus; active:input.has-focus; }
+                border-width:input.has-focus ? 1px : 0px; border-color:Palette.primary;
+                Image { x:18px; y:16px; width:22px; height:22px; source:Glyph.search; colorize:Palette.muted; }
+                if input.text=="": Text { x:52px; width:parent.width - 65px; height:parent.height; text:"Треки, альбомы, артисты"; font-size:16px; color:Palette.muted; vertical-alignment:center; overflow:elide; }
+                input := TextInput { enabled:ShellGate.interactive; x:52px; width:max(1px,parent.width - (root.search-text!="" ? 103px : 66px)); height:parent.height; text <=> root.search-text; vertical-alignment:center; font-size:16px; color:Palette.fg; selection-background-color:Palette.raised; accessible-label:"Поиск по музыке"; accepted => { root.submit(self.text); } }
+                if root.search-text!="": RoundButton { x:parent.width - 46px; y:6px; width:42px; height:42px; glyph:Glyph.arrow-left; glyph-size:17px; label:"Очистить поиск"; activate => { root.search-text=""; } }
+            }
+            if root.search-text=="": Rectangle {
+                x:0px; y:155px; width:parent.width;
+                height:SearchSession.count>0 ? 34px+SearchSession.count*49px : 85px;
+                Text { x:0px; y:0px; text:SearchSession.count>0 ? "Недавние запросы" : "Попробуй найти"; font-size:17px; font-weight:650; color:Palette.fg; }
+                if SearchSession.count>0: Rectangle { x:parent.width - 83px; y:-7px; width:83px; height:40px;
+                    Text { text:"Очистить"; color:Palette.primary; font-size:13px; horizontal-alignment:right; vertical-alignment:center; }
+                    Press { label:"Очистить недавние запросы"; activate => { SearchSession.clear(); } }
+                }
+                if SearchSession.count>0: Rectangle { x:0px; y:0px; width:parent.width; height:parent.height;
+                for term[i] in [SearchSession.first,SearchSession.second,SearchSession.third]: Row {
+                    visible: term!="";
+                    x:0px; y:31px+i*49px; width:parent.width; height:48px; label:term; glyph:Glyph.clock-3;
+                    activate => { root.search-text=term; root.submit(term); }
+                }}
+                if SearchSession.count==0: Rectangle { x:0px; y:0px; width:parent.width; height:parent.height;
+                for term[i] in ["инди","для учёбы","вечер","сниппеты"]: Rectangle {
+                    x:i*(parent.width/4); y:38px; width:parent.width/4 - 5px; height:40px; border-radius:20px;
+                    background:Palette.glass ? transparent : Palette.container;
+                    if Palette.glass: GlassLens { radius:20px; material:"regular"; }
+                    Text { width:parent.width; height:parent.height; text:term; font-size:13px; color:Palette.fg; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
+                    Press { label:term; activate => { root.search-text=term; root.submit(term); } }
+                }}
+            }
+            if root.search-text=="": Rectangle {
+                y:155px + (SearchSession.count>0 ? 34px + SearchSession.count*49px : 85px) + 22px;
+                width:parent.width; height:254px;
+                Text { x:0px; y:0px; width:parent.width; text:"Разделы"; font-size:19px; font-weight:700; color:Palette.fg; }
+                for data[i] in [
+                    {label:"Подборки по настроению",glyph:Glyph.audio-waveform,to:"moods"},
+                    {label:"Жанры",glyph:Glyph.disc-3,to:"genres"},
+                    {label:"Новые релизы",glyph:Glyph.asterisk,to:"releases"},
+                    {label:"Похожая музыка",glyph:Glyph.sparkles,to:"similar"}
+                ]: Row { y:35px+i*54px; width:parent.width; height:54px; label:data.label; glyph:data.glyph; activate => { root.route(data.to); } }
+            }
+            if root.search-text!="": Rectangle { y:145px; width:parent.width; height:68px+root.match-count*63px;
+                Heading { y:0; width:parent.width; height:32px; text:root.guest ? "Среди подборок" : "Подборки"; }
+                if !root.f0 && !root.f1 && !root.f2 && !root.f3: Text { y:49px; width:parent.width; wrap:word-wrap; text:root.guest ? "Совпадений нет. Попробуй «вечер» или «учёба»." : "Нажми Enter, чтобы искать в каталоге."; font-size:16px; color:Palette.muted; }
+                if root.f0: Row { y:46px; width:parent.width; height:56px; label:"Новые открытия"; glyph:Glyph.sparkles; activate => { root.route("similar"); } }
+                if root.f1: Row { y:46px+(root.f0 ? 63px : 0px); width:parent.width; height:56px; label:"Спокойствие"; glyph:Glyph.audio-waveform; activate => { root.route("moods"); } }
+                if root.f2: Row { y:46px+(root.f0 ? 63px:0px)+(root.f1 ? 63px:0px); width:parent.width; height:56px; label:"Энергия дня"; glyph:Glyph.headphones; activate => { root.route("genres"); } }
+                if root.f3: Row { y:46px+(root.f0 ? 63px:0px)+(root.f1 ? 63px:0px)+(root.f2 ? 63px:0px); width:parent.width; height:56px; label:"Вечерний вайб"; glyph:Glyph.disc-3; activate => { root.route("releases"); } }
+            }
+        }
+    }
+    if root.mode=="player": ArtBackdrop {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        cover: root.has-track && root.cover.width > 0 ? root.cover : (Palette.mono ? Glyph.mono-evening : Glyph.evening);
+        moving: root.animate-backdrop && root.playing && root.has-track;
+    }
+    if root.mode=="player": player-scroll := Flickable {
+        width:root.width; height:root.height; content-width:self.width; content-height:max(self.height,492px);
+        pane := Rectangle {
+            x:(player-scroll.width - self.width)/2; width:min(player-scroll.width - 28px,480px); height:player-scroll.content-height;
+            private property <length> art-size:clamp(min(self.width - 10px,self.height - 365px),118px,413px);
+            private property <length> art-top:61px+max(0px,(self.height - 790px)/6);
+            private property <length> meta-top:max(118px,self.height - 265px);
+            RoundButton { x:0; y:8px; width:42px; height:42px; glyph:Glyph.chevron-down; tint:Palette.fg; label:"Свернуть плеер"; activate => { root.route("back"); } }
+            Rectangle { x:(parent.width - self.width)/2; y:8px; width:122px; height:42px;
+                Image { x:0; y:11px; width:20px; height:20px; source:Glyph.audio-waveform; colorize:#ca98eb; }
+                Text { x:27px; height:parent.height; width:95px; text:"Моя волна"; vertical-alignment:center; color:Palette.fg; font-size:15px; font-weight:650; }
+            }
+            RoundButton { x:parent.width - 44px; y:8px; width:44px; height:42px; glyph:Glyph.ellipsis; tint:Palette.fg; label:root.guest ? "Войти в аккаунт" : "Ещё действия"; activate => { root.route(root.guest ? "login" : "native-player"); } }
+            Rectangle { x:7px; y:pane.meta-top; width:parent.width - 14px; height:61px;
+                Heading { x:0; y:0; width:parent.width - 57px; height:34px; font-size:29px; color:Palette.fg; text:root.has-track && root.title!="" ? root.title : "Вечерний вайб"; }
+                Text { x:0; y:37px; width:parent.width - 50px; height:22px; text:root.has-track ? root.artist : "Подборка · музыка не выбрана"; font-size:15px; color:Palette.muted; overflow:elide; }
+                RoundButton { x:parent.width - 43px; y:6px; width:43px; height:43px; fill:Palette.primary; tint:Palette.on-primary; glyph:root.liked ? Glyph.heart-solid : Glyph.heart; label:root.liked ? "Убрать из любимого" : "Мне нравится"; activate => { root.route(root.guest ? "login" : "like"); } }
+            }
+            progressbar := Rectangle { x:9px; y:pane.meta-top+72px; width:parent.width - 18px; height:42px;
+                seek-hit := Md3Seek {
+                    x:0px;y:0px;width:parent.width;height:28px;
+                    enabled:root.has-track && root.duration-ms>0 && ShellGate.interactive; fraction:root.fraction; revision:root.track-revision;
+                    smooth:Palette.motion && root.playing; step:root.duration-ms>0 ? min(1,5000/root.duration-ms) : 0.05;
+                    commit(v,rev)=>{root.seek-current(v,rev);}
+                }
+                Text { x:0;y:28px;height:15px;width:90px;color:Palette.muted;font-size:11px;text:root.has-track && root.duration-ms>0 ? root.stamp(root.duration-ms*seek-hit.displayed) : "0:00"; }
+                Text { x:parent.width - self.width;y:28px;height:15px;width:90px;horizontal-alignment:right;color:Palette.muted;font-size:11px;text:root.has-track && root.duration-ms>0 ? root.stamp(root.duration-ms) : "–:––"; }
+            }
+            Rectangle { x:5px; y:pane.meta-top+135px; width:parent.width - 10px; height:64px;
+                for data[i] in [
+                    {label:"Предыдущий трек",glyph:Glyph.skip-back,to:"prev"},
+                    {label:root.playing ? "Пауза" : "Слушать",glyph:root.playing ? Glyph.pause : Glyph.play-solid,to:"play"},
+                    {label:"Следующий трек",glyph:Glyph.skip-forward,to:"next"}
+                ]: RoundButton {
+                    x:i==0 ? parent.width/2 - 100px : i==1 ? (parent.width - self.width)/2 : parent.width/2 + 56px; y:(parent.height - self.height)/2;
+                    width:i==1 ? 66px : 44px; height:self.width; fill:i==1 ? Palette.primary : transparent;
+                    tint:i==1 ? Palette.on-primary : (Palette.fg); glyph:data.glyph; glyph-size:i==1 ? 29px : 24px; label:data.label;
+                    activate => { root.route(root.guest ? "login" : data.to); }
+                }
+            }
+        }
+    }
+    if root.mode=="collection" || root.mode=="history": lib-scroll := Flickable {
+        width:root.width; height:root.height; content-width:self.width; content-height:max(self.height,440px);
+        Rectangle { x:root.base-x; y:0; width:root.area; height:lib-scroll.content-height;
+            Heading { y:12px; width:parent.width; height:44px; font-size:29px; text:root.mode=="history" ? "История" : "Коллекция"; }
+            if root.guest: Rectangle {
+                y:76px; width:parent.width; height:66px;
+                Text { x:0px; y:0px; width:parent.width - 100px; height:24px; text:"Твоя музыка"; color:Palette.fg; font-weight:650; font-size:17px; }
+                Text { x:0px; y:28px; width:parent.width - 100px; height:35px; text:"Войди, чтобы открыть личную музыку."; color:Palette.muted; wrap:word-wrap; font-size:13px; }
+                Rectangle { x:parent.width - 91px; y:7px; width:91px; height:42px; border-radius:21px; background:Palette.glass ? transparent : Palette.primary;
+                    if Palette.glass: GlassLens { radius:21px; material:"regular"; strong:true; }
+                    Text { text:"Войти"; font-size:14px; font-weight:650; color:Palette.glass ? Palette.fg : Palette.on-primary; horizontal-alignment:center; vertical-alignment:center; }
+                    Press { label:"Войти"; activate => { root.route("login"); } }
+                }
+            }
+            if root.mode=="collection": Rectangle { y:root.guest ? 168px : 76px; width:parent.width; height:280px;
+                for data[i] in [
+                    {label:"Мне нравится",icon:Glyph.heart,to:"likes"},
+                    {label:"Скачанное",icon:Glyph.download,to:"downloads"},
+                    {label:"Плейлисты",icon:Glyph.list-music,to:"playlists"},
+                    {label:"Радио",icon:Glyph.radio,to:"wave"},
+                    {label:"История",icon:Glyph.clock-3,to:"history"}
+                ]: Row {
+                    y:i*55px; width:parent.width; height:55px; label:data.label; glyph:data.icon;
+                    activate => { if root.guest && data.to!="history" { root.route("login"); } else { root.route(data.to); } }
+                }
+            }
+            if root.mode=="history": Text { y:root.guest ? 165px : 84px; width:parent.width; height:62px; wrap:word-wrap; text:root.guest ? "Недавние прослушивания появятся после входа." : "История прослушивания пока пуста."; color:Palette.muted; font-size:16px; }
+        }
+    }
+}

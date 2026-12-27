@@ -1,0 +1,639 @@
+import { Md3Seek } from "../../ui/expressive/md3-seek.slint";
+import { Entrance, SoftTitle } from "../../ui/expressive/entrance.slint";
+import { ShellGate } from "../../ui/expressive/shell-gate.slint";
+// Профиль, настройки и «О приложении», сняты с мобильного клиента.
+
+import { Icons, Now, Sheet, T } from "common.slint";
+import { Palette } from "../../ui/expressive/palette.slint";
+import { ArtworkMeter } from "../../ui/expressive/art-visuals.slint";
+import { GlassScene, GlassLens } from "../../ui/expressive/glass.slint";
+
+import { Glyph } from "../../ui/expressive/assets.slint";
+
+export global Prof {
+    in property <bool> pc;
+    // 0 закрыт, 1 профиль, 2 настройки, 3 качество звука, 4 эквалайзер.
+    in-out property <int> screen;
+    in-out property <bool> about-open;
+    in-out property <bool> logout-open;
+    in property <string> name;
+    in property <string> login;
+    in property <image> avatar;
+    in property <image> wallpaper-image;
+    in property <bool> wallpaper-present;
+    in property <bool> wallpaper-busy;
+    callback pick-wallpaper();
+    callback reset-wallpaper();
+    in-out property <bool> appearance-open;
+    in-out property <bool> settings-from-profile;
+    in-out property <bool> kids;
+    in-out property <bool> less-ai;
+    in-out property <bool> to-end;
+    in-out property <bool> wave-motion: true;
+    in-out property <bool> cover-motion: true;
+    in-out property <int> background-response: 50;
+    in-out property <bool> crossfade;
+    in-out property <bool> updates;
+    in-out property <bool> eq-on;
+    in-out property <int> eq-preset;
+    in property <[string]> eq-presets;
+    in-out property <[float]> eq-gains;
+    in property <string> version;
+    in property <string> update;
+    in property <string> update-status;
+    in property <bool> update-can-download;
+    in property <bool> update-ready;
+    in property <bool> update-busy;
+    callback changed();
+    callback less-ai-changed();
+    callback eq-changed();
+    callback eq-band(int, float);
+    callback eq-pick(int);
+    callback link(string);
+    callback logout();
+
+    public function back() {
+        if root.screen >= 3 {
+            root.screen = 2;
+        } else if root.screen == 2 {
+            root.screen = root.settings-from-profile ? 1 : 0;
+            root.settings-from-profile = false;
+        } else {
+            root.screen = 0;
+        }
+    }
+}
+
+// One touch target and one semantic action per row. The visual switch/icon
+// deliberately does not capture taps, focus or accessibility actions.
+component Action inherits Rectangle {
+    in property <string> caption;
+    in property <bool> selectable;
+    in property <bool> selected;
+    in property <bool> available: true;
+    callback activated();
+    accessible-role: button;
+    accessible-label: root.caption; accessible-enabled:ShellGate.interactive && root.available;
+    accessible-checkable: root.selectable;
+    accessible-checked: root.selectable && root.selected;
+    accessible-action-default => { if ShellGate.interactive && root.available {root.activated();} }
+    forward-focus: focus-scope;
+    focus-scope := FocusScope { enabled:ShellGate.interactive && root.available;
+        width: parent.width; height: parent.height;
+        key-pressed(ev) => {
+            if ev.text == " " || ev.text == "\n" { if !ev.repeat && root.available { root.activated(); } return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        width: root.width; height: root.height; border-radius: 12px;
+        border-width: focus-scope.has-visible-focus ? 2px : 0px; border-color: Palette.primary;
+        background: hit.pressed ? Palette.fg.with-alpha(0.08) : transparent;
+    }
+    hit := TouchArea { enabled:ShellGate.interactive && root.available; mouse-cursor: pointer; clicked => { focus-scope.focus(); root.activated(); } }
+}
+
+component BackArrow inherits Rectangle {
+    callback clicked();
+    width: 48px; height: 48px;
+    Image { width: 23px; height: 23px; source: Glyph.arrow-left; colorize: Palette.fg; }
+    Action { caption: "Назад"; activated => { root.clicked(); } }
+}
+
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    width: 46px; height: 27px; border-radius: 14px;
+    background: root.on ? Palette.primary : Palette.raised;
+    border-width: root.on ? 0px : 1px; border-color: Palette.muted;
+    Rectangle {
+        x: root.on ? 23px : 4px; y: 4px; width: 19px; height: 19px;
+        border-radius: 10px; background: root.on ? Palette.on-primary : Palette.muted;
+        animate x { duration: Palette.motion ? 150ms : 0ms; easing: ease-out; }
+    }
+}
+
+// kind: 0 navigation, 1 switch, 2 external link, 3 choice.
+component SetRow inherits Rectangle {
+    in property <Icons> icons;
+    in property <string> title;
+    in property <string> text;
+    in property <int> kind;
+    in property <bool> on;
+    in property <bool> available: true;
+    callback clicked();
+    height: max(56px, lay.preferred-height + 22px);
+    lay := VerticalLayout {
+        x: 2px; y: (root.height - self.preferred-height)/2;
+        width: max(24px,root.width - (root.kind == 1 ? 67px : 42px));
+        height: self.preferred-height; spacing: 3px;
+        Text { text: root.title; color: Palette.fg; font-size: 16px; font-weight: 500; wrap: word-wrap; }
+        if root.text != "": Text { text: root.text; color: Palette.muted; font-size: 13px; wrap: word-wrap; }
+    }
+    if root.kind == 1: Toggle { x: root.width - self.width - 2px; on: root.on; }
+    if root.kind == 0: Image { x: root.width - 22px; width: 20px; height: 20px; source: Glyph.chevron-right; colorize: Palette.muted; }
+    if root.kind == 2: Image { x: root.width - 22px; width: 18px; height: 18px; source: root.icons.open; colorize: Palette.muted; }
+    if root.kind == 3: Rectangle {
+        x: root.width - 26px; width: 22px; height: 22px; border-radius: 11px;
+        background: root.on ? Palette.primary : transparent; border-width: root.on ? 0px : 1px; border-color: Palette.muted;
+        if root.on: Path { x: 3px; y: 3px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: Palette.on-primary; stroke-width: 2.4px; }
+    }
+    Action { caption: root.title; selectable: root.kind == 1 || root.kind == 3; selected: root.on; available: root.available; activated => { root.clicked(); } }
+}
+
+component Section inherits Rectangle {
+    in property <string> text;
+    height: 44px;
+    Rectangle { x: 0px; y: 4px; width: root.width; height: 1px; background: Palette.muted.with-alpha(0.23); }
+    Text { x: 2px; y: 20px; width: parent.width - 2px; height: 22px; font-size: 13px; font-weight: 600; text: root.text; color: Palette.muted; }
+}
+
+component EqSlider inherits Rectangle {
+    in property <float> value;
+    in property <bool> enabled;
+    callback changed(float);
+    property <float> k: (root.value + 12) / 24;
+    in property <string> label;
+    accessible-role: slider; accessible-label: root.label;
+    accessible-value: root.value; accessible-value-minimum: -12; accessible-value-maximum: 12; accessible-value-step: 1;
+    accessible-enabled: root.enabled && ShellGate.interactive;
+    accessible-action-increment => { if root.enabled && ShellGate.interactive { root.changed(min(12,root.value+1)); } }
+    accessible-action-decrement => { if root.enabled && ShellGate.interactive { root.changed(max(-12,root.value - 1)); } }
+    forward-focus: control;
+    control := FocusScope {
+        enabled: root.enabled && ShellGate.interactive;
+        key-pressed(ev) => {
+            if ev.text == Key.UpArrow || ev.text == Key.RightArrow { root.changed(min(12,root.value+1)); return accept; }
+            if ev.text == Key.DownArrow || ev.text == Key.LeftArrow { root.changed(max(-12,root.value - 1)); return accept; }
+            return reject;
+        }
+    }
+    border-radius: 12px; border-width: control.has-visible-focus ? 2px : 0px; border-color: Palette.primary;
+    Rectangle {
+        y: 8px;
+        width: 4px;
+        height: root.height - 16px;
+        border-radius: 2px;
+        background: T.fg.with-alpha(0.10);
+    }
+    Rectangle {
+        y: 8px + (1 - root.k) * (root.height - 16px) - 8px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: root.enabled ? Palette.primary : Palette.muted;
+    }
+    TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                control.focus();
+                root.changed(-12 + (1 - max(0, min(1, (self.mouse-y - 8px) / (root.height - 16px)))) * 24);
+            }
+        }
+        moved => {
+            if self.pressed { root.changed(-12 + (1 - max(0, min(1, (self.mouse-y - 8px) / (root.height - 16px)))) * 24); }
+        }
+    }
+}
+
+// Width and reserved dock area are shared on all pages; no glass tile
+// behind scrolling rows. The solid text gutter remains readable as art moves.
+component Screen inherits Rectangle {
+    enter := Entrance { identity: root.title; }
+    opacity: 0.35 + 0.65 * enter.amount;
+    in property <string> title;
+    in property <length> bottom;
+    in property <length> content-height;
+    callback back();
+    property <length> inset: max(0px,T.top);
+    out property <length> content-width: flick.width;
+    background: Palette.scene-ready || Prof.wallpaper-present ? Palette.surface.with-alpha(0.10) : Palette.glass ? transparent : Palette.surface;
+    TouchArea { }
+    BackArrow { x: max(10px,(root.width - 620px)/2); y: root.inset; clicked => { root.back(); } }
+    SoftTitle {
+        x: max(20px,(root.width - 600px)/2); y: root.inset + 53px; width: min(root.width - 40px,600px); height: 45px;
+        text: root.title; color: Palette.fg; font-weight: 700; font-size: 32px;
+        vertical-alignment: center; overflow: elide;
+    }
+    flick := Flickable {
+        x: max(20px,(root.width - 600px)/2); y: root.inset + 108px + (1 - enter.amount)*12px;
+        width: min(root.width - 40px,600px); height: max(0px,root.height - self.y - root.bottom);
+        content-width: self.width; content-height: max(self.height,root.content-height + 16px);
+        Rectangle { x: 0px; y: 0px; width: flick.width; height: root.content-height; @children }
+    }
+}
+
+component ProfilePage inherits Screen {
+    in property <Icons> icons;
+    title: "Профиль";
+    back => { Prof.back(); }
+    content-height: col.preferred-height;
+    col := VerticalLayout {
+        alignment: start;
+        Rectangle {
+            height: 88px;
+            Rectangle {
+                x: 0px; y: 12px; width: 60px; height: 60px; border-radius: 30px;
+                background: Palette.container; clip: true;
+                if Prof.avatar.width > 0: Image { source: Prof.avatar; width: parent.width; height: parent.height; image-fit: cover; }
+                if Prof.avatar.width <= 0: Image { width: 27px; height: 27px; source: Glyph.user-round; colorize: Palette.primary; }
+            }
+            Text { x: 76px; y: Prof.login != "" ? 15px : 24px; width: parent.width - 78px; height: 32px; text: Prof.name == "" ? "Мой аккаунт" : Prof.name; color: Palette.fg; font-size: 23px; font-weight: 650; overflow: elide; }
+            if Prof.login != "": Text { x: 77px; y: 49px; width: parent.width - 79px; height: 20px; text: Prof.login; color: Palette.muted; font-size: 14px; overflow: elide; }
+        }
+        Section { text: "Приложение"; }
+        SetRow { icons: root.icons; title: "Настройки"; text: "Оформление, звук и рекомендации"; clicked => { Prof.settings-from-profile = true; Prof.screen = 2; } }
+        SetRow { icons: root.icons; title: "Написать в поддержку"; kind: 2; clicked => { Prof.link("support"); } }
+        Section { text: "Аккаунт"; }
+        SetRow { icons: root.icons; title: "Изменить портрет и имя"; kind: 2; clicked => { Prof.link("account"); } }
+        SetRow { icons: root.icons; title: "Управлять подпиской"; kind: 2; clicked => { Prof.link("plus"); } }
+        SetRow { icons: root.icons; title: "Выйти из аккаунта"; clicked => { Prof.logout-open = true; } }
+    }
+}
+component SettingsPage inherits Screen {
+    in property <Icons> icons;
+    callback choose-theme(int);
+    private property <bool> quality-expanded;
+    private property <bool> eq-expanded;
+    title: "Настройки";
+    back => { Prof.back(); }
+    content-height: col.preferred-height;
+    col := VerticalLayout {
+        alignment: start;
+        Section { text: "Оформление"; }
+        Text { text: "Тема: " + Palette.name; color: Palette.fg; font-size: 15px; font-weight: 600; height: 25px; }
+        theme-grid := Rectangle {
+            property <int> columns: self.width < 280px ? 1 : 2;
+            property <length> cell-height: 48px;
+            height: (self.columns == 2 ? 2 : 4)*self.cell-height;
+            for item[i] in [
+                {id:14,name:"MD3 · Тёмная",swatch:#d0bcff},{id:7,name:"MD3 · Светлая",swatch:#73538d},
+                {id:11,name:"Monet · Тёмная",swatch:Palette.monet-dark[3]},{id:12,name:"Monet · Светлая",swatch:Palette.monet-light[3]}
+            ]: Rectangle {
+                x: mod(i,theme-grid.columns)*(theme-grid.width + 6px)/theme-grid.columns;
+                y: floor(i/theme-grid.columns)*theme-grid.cell-height;
+                width: (theme-grid.width - (theme-grid.columns - 1)*6px)/theme-grid.columns;
+                height: theme-grid.cell-height - 4px; border-radius: 14px;
+                background: Palette.index == item.id ? Palette.raised : Palette.container.with-alpha(0.55);
+                border-width: Palette.index == item.id ? 1px : 0px; border-color: Palette.primary;
+                Rectangle { x: 8px; width: 18px; height: 18px; border-radius: 9px; background: item.swatch; }
+                Text { x: 34px; width: max(1px,parent.width - 39px); height: parent.height; vertical-alignment: center; text: item.name; font-size: 13px; wrap: word-wrap; color: Palette.fg; }
+                Action { caption: item.name; selectable: true; selected: Palette.index == item.id; activated => { root.choose-theme(item.id); } }
+            }
+        }
+        Rectangle {
+            height:58px; border-radius:18px; background:#19191c;
+            border-width:Palette.deco ? 2px : 1px; border-color:Palette.deco ? #ffffff : #515155;
+            Rectangle { x:14px; width:28px; height:28px; border-radius:14px; background:@linear-gradient(130deg,#ffffff,#73737b); }
+            Text { x:54px; y:7px; height:24px; text:"deco9er"; color:#fff; font-size:17px; font-weight:700; }
+            Text { x:54px; y:30px; height:18px; text:"Выбор редакции"; color:#c5c5ce; font-size:13px; }
+            if Palette.deco: Text { x:parent.width - 40px; width:28px; text:"✓"; color:#fff; font-size:20px; }
+            Action { caption:"deco9er, выбор редакции"; selectable:true; selected:Palette.deco; activated => { root.choose-theme(13); } }
+        }
+        SetRow {
+            icons: root.icons; title: "Живой фон"; kind: 1; on: ArtworkMeter.orb-mode;
+            text: !ArtworkMeter.orb-mode ? "Фон неподвижен" : !Prof.wave-motion ? "Включены фоны, анимации выключены" : Palette.sphere ? "Активная векторная сфера · без размытия" : Palette.scene-ready ? "Активный фон · графический шейдер" : "Активный фон · запасной режим";
+            clicked => { ArtworkMeter.orb-mode = !ArtworkMeter.orb-mode; }
+        }
+        Rectangle {
+            height: 74px;
+            Text { x:0px; y:0px; width:parent.width - 54px; height:26px;
+                text:"Реакция фона на музыку"; font-size:15px; color:Palette.fg; vertical-alignment:center; overflow:elide; }
+            Text { x:parent.width - 52px; y:0px; width:52px; height:26px;
+                text:round(response.displayed * 100) + "%"; font-size:15px; color:Palette.primary;
+                horizontal-alignment:right; vertical-alignment:center; }
+            response := Md3Seek {
+                x:0px; y:26px; width:parent.width; height:46px;
+                label:"Реакция фона на музыку"; fraction:Prof.background-response / 100.0;
+                revision:"background"; enabled:ShellGate.interactive; smooth:Palette.motion;
+                rail-color:Palette.fg.with-alpha(0.24);
+                commit(value,rev) => { Prof.background-response = round(value * 100); Prof.changed(); }
+            }
+        }
+        SetRow {
+            icons: root.icons; title: "Плавные анимации"; kind: 1; on: Prof.wave-motion;
+            clicked => { Prof.wave-motion = !Prof.wave-motion; Prof.changed(); }
+        }
+        SetRow {
+            icons: root.icons; title: "Обложка в ритм"; kind: 1; on: Prof.cover-motion;
+            text: "Движение обложки в такт музыке";
+            clicked => { Prof.cover-motion = !Prof.cover-motion; Prof.changed(); }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Свои обои";
+            text: Prof.wallpaper-busy ? "Загружаем изображение…" : Prof.wallpaper-present ? "Заменить изображение" : "Выбрать изображение с устройства";
+            available: !Prof.wallpaper-busy;
+            clicked => { Prof.pick-wallpaper(); }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Сбросить обои";
+            text: "Вернуться к фону выбранной темы";
+            clicked => { Prof.reset-wallpaper(); }
+        }
+        Section { text: "Звук и управление"; }
+        SetRow {
+            icons: root.icons;
+            title: "Качество звука";
+            text: ["Автоматическое", "Превосходное", "Оптимальное", "Экономичное"][Now.quality];
+            clicked => { root.quality-expanded = !root.quality-expanded; }
+        }
+        if root.quality-expanded: VerticalLayout {
+            for item[i] in ["Автоматическое", "Превосходное", "Оптимальное", "Экономичное"]: SetRow { title: item; kind: 3; on: Now.quality == i; clicked => { Now.set-quality(i); } }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Эквалайзер";
+            text: Prof.eq-on ? Prof.eq-presets[Prof.eq-preset] : "Выключен";
+            clicked => { root.eq-expanded = !root.eq-expanded; }
+        }
+        if root.eq-expanded: SetRow { title: "Включить эквалайзер"; kind: 1; on: Prof.eq-on; clicked => { Prof.eq-on = !Prof.eq-on; Prof.eq-changed(); } }
+        if root.eq-expanded && Prof.eq-on: VerticalLayout {
+            for item[i] in Prof.eq-presets: SetRow { title: item; kind: 3; on: Prof.eq-preset == i; clicked => { Prof.eq-pick(i); } }
+            inline-eq := Rectangle {
+                property <int> columns: self.width >= 460px ? 10 : 5;
+                property <length> row-height: 148px;
+                height: ceil(Prof.eq-gains.length/self.columns)*self.row-height;
+                for g[i] in Prof.eq-gains: Rectangle {
+                    x: mod(i,inline-eq.columns)*inline-eq.width/inline-eq.columns;
+                    y: floor(i/inline-eq.columns)*inline-eq.row-height;
+                    width: inline-eq.width/inline-eq.columns; height: inline-eq.row-height;
+                    property <string> frequency: ["60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K"][i];
+                    EqSlider { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 32px; label: parent.frequency + " Гц"; value: g; enabled: Prof.eq-on; changed(v) => { Prof.eq-band(i,v); } }
+                    Text { x: 0px; y: parent.height - 27px; width: parent.width; height: 20px; text: parent.frequency; color: Palette.muted; font-size: 12px; horizontal-alignment: center; }
+                }
+            }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Меньше музыки от ИИ";
+            text: "Реже предлагать треки, созданные с помощью ИИ";
+            kind: 1;
+            on: Prof.less-ai;
+            clicked => {
+                Prof.less-ai = !Prof.less-ai;
+                Prof.less-ai-changed();
+            }
+        }
+        Section { text: "Детский контент"; }
+        SetRow {
+            icons: root.icons;
+            title: "Ограничить контент для детей";
+            text: "Музыка, подкасты и книги с пометкой 18+ не будут включаться";
+            kind: 1;
+            on: Prof.kids;
+            clicked => {
+                Prof.kids = !Prof.kids;
+                Prof.changed();
+            }
+        }
+        Section { text: "Коллекция"; }
+        SetRow {
+            icons: root.icons;
+            title: "Добавлять треки в конец плейлиста";
+            kind: 1;
+            on: Prof.to-end;
+            clicked => {
+                Prof.to-end = !Prof.to-end;
+                Prof.changed();
+            }
+        }
+        Section { text: "Воспроизведение"; }
+        SetRow {
+            icons: root.icons;
+            title: "Плавный переход между треками";
+            text: "Конец трека затихает, а следующий звучит поверх него";
+            kind: 1;
+            on: Prof.crossfade;
+            clicked => {
+                Prof.crossfade = !Prof.crossfade;
+                Prof.changed();
+            }
+        }
+        Section { text: "Аккаунт"; }
+        SetRow { icons: root.icons; title: "Профиль"; text: Prof.name; clicked => { Prof.screen = 1; } }
+        SetRow { icons: root.icons; title: "Выйти из аккаунта"; clicked => { Prof.logout-open = true; } }
+        Section { text: "Обновления Волны"; }
+        if !Prof.pc: SetRow {
+            icons: root.icons;
+            title: "Автоматическая проверка";
+            text: "При запуске и раз в 6 часов · GitHub Волны";
+            kind: 1;
+            on: Prof.updates;
+            clicked => { Prof.updates = !Prof.updates; Prof.changed(); if Prof.updates { Prof.link("check-update"); } }
+        }
+        if !Prof.pc: SetRow {
+            icons: root.icons;
+            title: "Проверить обновления";
+            text: Prof.update-status;
+            kind: 2;
+            clicked => { Prof.link("check-update"); }
+        }
+        SetRow {
+            icons: root.icons;
+            title: Prof.update != "" ? "Открыть релиз " + Prof.update : "Все релизы Волны";
+            text: "github.com/deco9er/volna-expressive";
+            kind: 2;
+            clicked => { Prof.link("update"); }
+        }
+        if Prof.update-can-download: SetRow {
+            icons: root.icons;
+            title: Prof.update-busy ? "Подождите…" : Prof.update-ready ? "Установить проверенный APK" : "Скачать обновление";
+            text: "Установка только с подтверждением Android";
+            kind: 2; available: !Prof.update-busy;
+            clicked => { Prof.link("download-update"); }
+        }
+        Section { text: "Помощь и обратная связь"; }
+        SetRow {
+            icons: root.icons;
+            title: "Исходный проект";
+            text: "GitHub · не обновляет эту сборку";
+            kind: 2;
+            clicked => { Prof.link("components"); }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "О приложении";
+            text: Prof.update != "" ? "Доступна версия " + Prof.update : "Версия " + Prof.version;
+            clicked => { Prof.about-open = true; }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Поддержать проект";
+            
+            clicked => { Prof.link("donate"); }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Справка";
+            kind: 2;
+            clicked => { Prof.link("help"); }
+        }
+    }
+}
+
+component QualityPage inherits Screen {
+    title: "Качество звука";
+    back => { Prof.back(); }
+    content-height: quality-list.preferred-height;
+    quality-list := VerticalLayout {
+        alignment: start;
+        for item[i] in [
+            {name:"Автоматическое",detail:"Выбирать по скорости сети"},
+            {name:"Превосходное",detail:"Включая lossless, если доступно. Расходует больше трафика."},
+            {name:"Оптимальное",detail:"Баланс качества и расхода трафика"},
+            {name:"Экономичное",detail:"Для медленной сети и экономии трафика"}
+        ]: SetRow { title: item.name; text: item.detail; kind: 3; on: Now.quality == i; clicked => { Now.set-quality(i); } }
+    }
+}
+
+component EqPage inherits Screen {
+    in property <Icons> icons;
+    title: "Эквалайзер";
+    back => { Prof.back(); }
+    content-height: band-grid.y + band-grid.height + 16px;
+    SetRow {
+        y: 0;
+        icons: root.icons;
+        title: "Включить эквалайзер";
+        kind: 1;
+        on: Prof.eq-on;
+        clicked => {
+            Prof.eq-on = !Prof.eq-on;
+            Prof.eq-changed();
+        }
+    }
+    Flickable {
+        y: 68px;
+        height: 48px;
+        content-width: chips.preferred-width;
+        chips := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            for p[i] in Prof.eq-presets: Rectangle {
+                width: label.preferred-width + 32px;
+                border-radius: 20px;
+                background: Prof.eq-preset == i ? T.strong : T.card;
+                label := Text {
+                    text: p;
+                    color: Prof.eq-preset == i ? T.bg : T.fg;
+                    font-size: 15px;
+                }
+                Action { caption: p; selectable: true; selected: Prof.eq-preset == i; activated => { Prof.eq-pick(i); } }
+            }
+        }
+    }
+    band-grid := Rectangle {
+        x: 0px; y: 132px; width: root.content-width;
+        // Two groups of five on phones keep every band reachable and visible.
+        property <int> columns: self.width >= 460px ? 10 : 5;
+        property <length> row-height: self.columns == 10 ? 230px : 148px;
+        height: ceil(Prof.eq-gains.length/self.columns)*self.row-height;
+        for g[i] in Prof.eq-gains: Rectangle {
+            x: mod(i,band-grid.columns)*band-grid.width/band-grid.columns;
+            y: floor(i/band-grid.columns)*band-grid.row-height;
+            width: band-grid.width/band-grid.columns; height: band-grid.row-height;
+            property <string> frequency: ["60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K"][i];
+            EqSlider { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 32px;
+                label: parent.frequency + " Гц"; value: g; enabled: Prof.eq-on; changed(v) => { Prof.eq-band(i,v); } }
+            Text { x: 0px; y: parent.height - 27px; width: parent.width; height: 20px; text: parent.frequency; color: Palette.muted; font-size: 12px; horizontal-alignment: center; }
+        }
+    }
+}
+
+export component ProfileScreens inherits Rectangle {
+    callback choose-theme(int);
+    in property <Icons> icons;
+    in property <length> bottom;
+    if Palette.glass && !Palette.scene-ready && !Prof.wallpaper-present: GlassScene { }
+    if Prof.screen == 1: ProfilePage {
+        icons: root.icons;
+        bottom: root.bottom;
+    }
+    if Prof.screen == 2: SettingsPage {
+        icons: root.icons;
+        bottom: root.bottom;
+        choose-theme(i) => { root.choose-theme(i); }
+    }
+    if Prof.screen == 3: QualityPage {
+        bottom: root.bottom;
+    }
+    if Prof.screen == 4: EqPage {
+        icons: root.icons;
+        bottom: root.bottom;
+    }
+}
+
+export component AboutPage inherits Screen {
+    title: "О приложении";
+    bottom: 12px;
+    back => { Prof.about-open = false; }
+    content-height: links.preferred-height;
+    background: Palette.scene-ready || Prof.wallpaper-present ? Palette.surface.with-alpha(0.10) : Palette.surface;
+    links := VerticalLayout {
+        alignment: start;
+        SetRow { title: "Волна · Expressive"; text: "Версия " + Prof.version + (Prof.update != "" ? " · доступна " + Prof.update : ""); clicked => { Prof.link("update"); } }
+        if !Prof.pc: SetRow { title: "Проверить обновления"; text: Prof.update-status; clicked => { Prof.link("check-update"); } }
+        Section { text: "Документы"; }
+        SetRow { title: "Лицензионное соглашение"; clicked => { Prof.link("terms"); } }
+        SetRow { title: "Сторонние компоненты"; clicked => { Prof.link("components"); } }
+        SetRow { title: "Политика конфиденциальности"; clicked => { Prof.link("privacy"); } }
+        SetRow { title: "Правила рекомендаций"; clicked => { Prof.link("recommendations"); } }
+        Section { text: "Клиент"; }
+        SetRow { title: "Неофициальный клиент Яндекс Музыки"; text: "github.com/SpolzerMod/yamusic-rs"; clicked => { Prof.link("components"); } }
+        Text { text: "Сервис Яндекс Музыка может содержать информацию, не предназначенную для несовершеннолетних."; color: Palette.muted; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+export component LogoutSheet inherits Sheet {
+    panel-height: 260px;
+    panel-color: Palette.container;
+    open <=> Prof.logout-open;
+    Text {
+        y: 48px;
+        width: parent.width;
+        text: "Точно выйти из аккаунта?";
+        color: T.fg;
+        font-size: 24px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+    Rectangle {
+        x: 16px;
+        y: 116px;
+        width: parent.width - 32px;
+        height: 50px;
+        border-radius: 25px;
+        background: Palette.primary;
+        Text {
+            text: "Выйти";
+            color: Palette.on-primary;
+            font-size: 17px;
+            font-weight: 500;
+        }
+        Action {
+            caption: "Выйти";
+            activated => {
+                Prof.logout-open = false;
+                Prof.logout();
+            }
+        }
+    }
+    Rectangle {
+        x: 16px;
+        y: 180px;
+        width: parent.width - 32px;
+        height: 50px;
+        border-radius: 25px;
+        background: T.card;
+        Text {
+            text: "Отмена";
+            color: T.fg;
+            font-size: 17px;
+            font-weight: 500;
+        }
+        Action { caption: "Отмена"; activated => { Prof.logout-open = false; } }
+    }
+}

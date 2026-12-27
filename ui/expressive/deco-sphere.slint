@@ -1,0 +1,66 @@
+import { Palette } from "palette.slint";
+import { MotionClock } from "motion-clock.slint";
+
+// Crisp vector-only sphere. Purely decorative: no TouchArea, focus, hit test,
+// texture, blur, network or audio generation. Host observes ordinary presses.
+export component DecoSphere inherits Rectangle {
+    in property <bool> active: true;
+    in property <bool> moving;
+    in property <float> sound-level;
+    in property <int> tap-revision;
+    private property <float> phase: 0;
+    private property <float> pulse-age: 1;
+    private property <length> span: min(root.width, root.height);
+    private property <length> cx: root.width/2;
+    private property <length> cy: root.height*0.52;
+    private property <float> excitation: root.moving ? (1 - root.pulse-age)*(1 - root.pulse-age) : 0;
+    private property <float> meter: root.moving ? clamp(root.sound-level,0,1) : 0;
+    private property <length> globe: root.span*0.83*(1 + 0.035*sin(root.phase*1rad) + 0.025*root.meter);
+    clip: true;
+    changed tap-revision => {
+        if root.active && root.moving {
+            root.pulse-age = 0;
+        }
+    }
+    changed moving => { if !root.moving { root.pulse-age = 1; } }
+    changed active => { if !root.active { root.pulse-age = 1; } }
+    MotionClock {
+        frame-interval: 33ms; active: root.active && root.moving;
+        step(delta) => {
+            root.phase = mod(root.phase + 0.023*delta,6.2831853);
+            root.pulse-age = min(1,root.pulse-age + delta*0.032);
+        }
+    }
+    // Large, concentric circular contours as in the visual reference.
+    for i in 2: Rectangle {
+        property <float> scale: [1.30,1.83][i] + 0.020*sin(root.phase*1rad + (i+1)*0.84rad);
+        width: root.span*scale; height: self.width;
+        x: root.cx - self.width/2; y: root.cy - self.height/2;
+        border-radius: self.width/2; background: transparent;
+        border-width: 1.0px; border-color: Palette.primary.with-alpha(0.13 + (1 - i)*0.024);
+    }
+    // The former innermost ring IS the planetary silhouette. All surface
+    // strokes and particles share its diameter, not a smaller floating globe.
+    Rectangle {
+        x: root.cx - self.width/2; y: root.cy - self.height/2;
+        width: root.globe; height: self.width;
+        border-radius: self.width/2;
+        background: Palette.deco ? @linear-gradient(115deg,#18181a,#141415 55%,#111112) : @linear-gradient(115deg,Palette.raised,Palette.container 55%,Palette.surface);
+        border-width: 1.2px; border-color: Palette.primary.with-alpha(0.23 + root.excitation*0.07);
+        Path {
+            width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+            commands: "M 50 1.5 C 7 1.5 7 98.5 50 98.5 M 50 1.5 C 93 1.5 93 98.5 50 98.5 M 50 1.5 C 31 1.5 31 98.5 50 98.5 M 50 1.5 C 69 1.5 69 98.5 50 98.5 M 8 25.75 C 29 38 71 38 92 25.75 M 1.5 50 C 26 65 74 65 98.5 50 M 8 74.25 C 29 86.5 71 86.5 92 74.25";
+            stroke: Palette.primary.with-alpha(0.23 + root.excitation*0.12); stroke-width: 0.75px; fill: transparent;
+            transform-origin: {x: self.width/2, y: self.height/2};
+            transform-rotation: (12*sin(root.phase*1rad))*1deg;
+        }
+        // Small solid, sharp moving points trace the surface (no blur).
+        for i in 12: Rectangle {
+            property <angle> theta: root.phase*1rad + (i*0.5235988)*1rad;
+            width: 2.4px; height: self.width;
+            x: parent.width/2 + cos(theta)*parent.width*0.45 - self.width/2;
+            y: parent.height/2 + sin(theta)*parent.height*0.24 - self.height/2;
+            border-radius: self.width/2; background: Palette.primary.with-alpha(0.44 + 0.18*sin(theta) + 0.12*root.excitation);
+        }
+    }
+}

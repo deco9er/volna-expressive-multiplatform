@@ -1,0 +1,56 @@
+import { Palette } from "palette.slint";
+import { ArtworkMeter } from "art-visuals.slint";
+import { ParticleOrb, OrbPainter } from "particle-orb.slint";
+// Passive art layer: no input or accessibility target, no layout-driven work.
+// Theme surfaces and controls keep their existing contrast roles. The full
+// viewport fluid ribbon is always monochrome, including in colored themes.
+export component OrbBackdrop inherits Rectangle {
+    in property <bool> active: true;
+    in property <bool> moving;
+    in property <length> center-x: root.width/2;
+    in property <length> center-y: root.height/2;
+    in property <length> footer-from: root.height;
+    in property <length> side-from: root.width;
+    in property <length> header-to: 0px;
+    in property <length> rail-to: 0px;
+    in property <bool> mask-center;
+    clip: true;
+    ParticleOrb {
+        x:0px; y:0px; width:root.width; height:root.height;
+        focus-x:clamp(root.center-x/max(1px,root.width),0,1);
+        focus-y:clamp(root.center-y/max(1px,root.height),0,1);
+        active:root.active; moving:root.moving && root.active;
+        ink:Palette.primary;
+        light:Palette.light;
+        mask-center:root.mask-center;
+        opacity:0.95;
+    }
+    // Native painter dims the ribbon itself behind controls. Only the static fallback
+    // needs the original mask overlay.
+    if root.mask-center && !OrbPainter.ready: Rectangle {
+        x:root.center-x - self.width/2; y:root.center-y - self.height/2 - 13px;
+        width:min(root.width,448px); height:min(root.height,348px);
+        background:@radial-gradient(circle,Palette.surface.with-alpha(0.90) 0%,Palette.surface.with-alpha(0.72) 30%,Palette.surface.with-alpha(0.31) 58%,Palette.surface.with-alpha(0) 84%);
+    }
+    // Directional fades only where indispensable transport/text overlays begin.
+    // The effect remains a single seamless full-window background, not a panel.
+    if root.footer-from < root.height: Rectangle {
+        x:0px; y:max(0px,root.footer-from); width:root.width; height:root.height - self.y;
+        background:@linear-gradient(180deg,Palette.surface.with-alpha(0) 0%,Palette.surface.with-alpha(0.55) 34%,Palette.surface.with-alpha(0.78) 68%,Palette.surface.with-alpha(0.80) 100%);
+    }
+    if root.side-from < root.width: Rectangle {
+        x:max(0px,root.side-from); y:0px; width:root.width - self.x; height:root.height;
+        background:@linear-gradient(90deg,Palette.surface.with-alpha(0) 0%,Palette.surface.with-alpha(0.55) 34%,Palette.surface.with-alpha(0.78) 68%,Palette.surface.with-alpha(0.80) 100%);
+    }
+
+    // Small local fades quieten the ribbon under the existing header/rail text.
+    if root.header-to > 0px: Rectangle {
+        x:0px;y:0px;width:root.width;height:min(root.height,root.header-to);
+        background:@linear-gradient(180deg,Palette.surface.with-alpha(0.54) 0%,Palette.surface.with-alpha(0.24) 52%,Palette.surface.with-alpha(0) 100%);
+    }
+    if root.rail-to > 0px: Rectangle {
+        x:0px;y:0px;width:min(root.width,root.rail-to);height:root.height;
+        background:@linear-gradient(90deg,Palette.surface.with-alpha(0.58) 0%,Palette.surface.with-alpha(0.38) 65%,Palette.surface.with-alpha(0) 100%);
+    }
+
+}

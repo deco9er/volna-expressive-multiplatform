@@ -1,0 +1,42 @@
+import { MotionClock } from "motion-clock.slint";
+import { Palette } from "palette.slint";
+import { ArtworkMeter } from "art-visuals.slint";
+import { Glyph } from "assets.slint";
+// Reference: skyfishjy/android-ripple-background (MIT), four staggered stroke ripples.
+export component RippleField inherits Rectangle {
+    in property <bool> moving;
+    in property <length> core-radius: 35px;
+    in property <length> field-diameter: min(root.width,root.height);
+    in property <length> center-y: root.height/2;
+    clip: true;
+    property <float> phase: 0;
+    MotionClock { active: root.moving; step(delta) => { root.phase = mod(root.phase + 0.008*delta,1); } }
+    for i in 4: Rectangle {
+        property <float> progress: mod(root.phase + i*0.25,1);
+        property <float> eased: self.progress*self.progress*(3 - 2*self.progress);
+        width: 2*root.core-radius + (root.field-diameter - 2*root.core-radius)*self.eased;
+        height: self.width;
+        x: (parent.width - self.width)/2; y: root.center-y - self.height/2;
+        border-radius: self.width/2; border-width: 1.2px;
+        border-color: ArtworkMeter.glow.with-alpha(0.06 + (0.22 + (root.moving ? 0.06*ArtworkMeter.level : 0))*(1 - self.progress));
+        background: transparent;
+    }
+}
+// Reference: flavioarfaria/KenBurnsView (Apache-2.0), slow pan/zoom and pause.
+export component MonoPan inherits Rectangle {
+    in property <image> photo;
+    in property <bool> whole-screen;
+    in property <bool> moving;
+    property <float> phase: 0;
+    background: Palette.surface; clip: true;
+    MotionClock { active: root.moving; step(delta) => { root.phase = mod(root.phase + 0.012*delta,6.2831853); } }
+    Image {
+        x: -parent.width * 0.04 + sin(root.phase*1rad)*parent.width*(0.016 + (root.moving ? ArtworkMeter.level*0.003 : 0));
+        y: -parent.height * 0.04 + sin(root.phase*1rad + 1.1rad)*parent.height*0.018;
+        width: parent.width * 1.08; height: parent.height * 1.08;
+        source: root.photo.width > 0 ? root.photo : @image-url("mono-media/discover.jpg");
+        image-fit: cover;
+    }
+    Rectangle { width: parent.width; height: parent.height;
+        background: root.whole-screen ? @linear-gradient(180deg,#f6f6f4c4 0%,#f6f6f498 25%,#f6f6f4c8 59%,#f6f6f4 100%) : @linear-gradient(180deg,#f6f6f400 0%,#f6f6f414 46%,#f6f6f4a8 72%,#f6f6f4 100%); }
+}

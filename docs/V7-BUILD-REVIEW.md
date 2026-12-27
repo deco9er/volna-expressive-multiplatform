@@ -1,0 +1,9 @@
+# V7 Android 1.2.7 — проверка итоговой сборки
+
+- Пакет `io.github.spolzermod.yamusicrs.expressive.v3`, versionCode 10207, versionName 1.2.7-expressive.7. ARM64, min SDK 26, target SDK 35.
+- SHA-256 APK `01e69d7184e38eb9d25154604a32fbd5c603f30db7694355ce4c1f90302058b9`, размер 14 035 013 байт. Сертификат SHA-256 `f404c4d42e028fa59b92121aa15112fb9ee31395bbff26a95aa16237c5f2568c` совпадает с V3–V6. Ключ не прилагается.
+- Штатный `tools/apk.sh` прошёл с локальным сохранённым preview-ключом, `APK_PROFILE=fast`, offline Cargo locked. `tools/verify-expressive-apk.sh` прошёл: ZIP, 16 KiB zipalign и ELF LOAD обеих ARM64 библиотек, v1/v2/v3, Android NativeActivity/DEX/JNI/сервис, подпись, исключения Backup, system Back opt-in. Не включён `android:debuggable`. Проверены все 13 локальных растровых ресурсов и лицензии.
+- Четыре core-теста системного управления, пять нативных Linux MPRIS synthetic tests, семь тестов локальной палитры/уровня и bit-exact смешанных семплов. Никаких внешних запросов, авторизации, защищённых треков или реального вывода звука.
+- Текущий V7 содержит оба последних исправления выключения визуальной обработки: `shared_ui/art_meter.rs` SHA256 a84be567fe9aa224cf3c1b3e5659e4720882bb3e863496cf78ea5986098f31e7; `ui/expressive/art-visuals.slint` SHA256 ad4736f6aa173d2431ac66bfc865aaf53a5581babd06f84b5205ec835d2882c1.
+- Данные SQLite/Android Keystore и ID тем 0–10 сохранены в коде; обновление с тем же package ID и подписью должно сохранять их при обычной установке поверх прежней версии. Физический телефон, Bluetooth-медиаклавиши и авторизация реально не проверялись.
+- Итоговая независимая проверка нативного Slint App на точных исходниках V7 с обоими guards: 55/55 утверждений в `V7-MOBILE-QA.json` (локальная тестовая обложка, синтетические значения PCM, переходы тем и экранов, Back, Retry, пауза/фон/выключенные эффекты без чтения или меняющихся пикселей). Реальное устройство в среде отсутствует.

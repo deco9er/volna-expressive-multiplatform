@@ -1,0 +1,36 @@
+// Named expressive palettes are stable preference IDs. All contrast pairs are tonal roles.
+export global Palette {
+    in-out property <int> index: 0;
+    in-out property <bool> motion: true;
+    in-out property <bool> scene-ready;
+    in-out property <image> wallpaper;
+    in-out property <length> scene-width: 390px;
+    in-out property <length> scene-height: 844px;
+    in-out property <[color]> monet-dark: [#11131b,#20232e,#363947,#bac4ff,#242e61,#e4e6f4,#c7c7d5,#8d91a4];
+    in-out property <[color]> monet-light: [#f9f8ff,#eff0fb,#e1e3ee,#45558f,#ffffff,#181b25,#444957,#757b8d];
+    out property <int> safe-index: clamp(index, 0, 14);
+    out property <bool> monet: safe-index == 11 || safe-index == 12;
+    private property <[color]> monet-tones: safe-index == 12 ? monet-light : monet-dark;
+    out property <bool> md3-dark: safe-index == 14;
+    out property <bool> deco: safe-index == 13;
+    out property <bool> sphere: deco || monet || md3-dark || safe-index == 7;
+    out property <bool> mono-dark: safe-index == 9 || deco;
+    out property <bool> mono-light: safe-index == 10;
+    out property <bool> mono: mono-dark || mono-light;
+    out property <bool> light: safe-index == 7 || mono-light || safe-index == 12;
+    out property <bool> glass: safe-index == 8;
+    out property <string> name: ["Сирень","Черника","Розовый кварц","Лес","Океан","Янтарь","Графит","Светлая MD3","Стекло","Ink · Тёмная","Paper · Светлая","Monet · Тёмная","Monet · Светлая","deco9er","Тёмная MD3"][safe-index];
+    out property <color> surface: md3-dark ? #141218 : deco ? #111112 : monet ? monet-tones[0] : [#100d15,#10121c,#190f17,#101713,#0d181b,#1a150f,#141416,#fff8f9,#11141b,#101012,#f6f6f4][min(10,safe-index)];
+    out property <color> container: md3-dark ? #211f26 : deco ? #222225 : monet ? monet-tones[1] : [#2b212e,#24273b,#3a2433,#27392f,#243b42,#3c3020,#303034,#f2e7f2,#27303d,#1c1c20,#e9e9e6][min(10,safe-index)];
+    out property <color> raised: md3-dark ? #2b2930 : deco ? #2c2c30 : monet ? monet-tones[2] : [#38293e,#374161,#56354b,#394d40,#35535b,#57432b,#48484d,#ead9ef,#3c4756,#29292d,#dededb][min(10,safe-index)];
+    out property <color> primary: md3-dark ? #d0bcff : deco ? #f3f3f3 : monet ? monet-tones[3] : [#d7a4ef,#b9c3ff,#ffb1d2,#b6d2b2,#90d7e1,#f4c38b,#dadce2,#73538d,#d8e6ff,#f5f5f5,#171717][min(10,safe-index)];
+    out property <color> on-primary: md3-dark ? #381e72 : deco ? #111112 : monet ? monet-tones[4] : [#25142d,#152049,#40152c,#172c1e,#12333c,#392516,#252528,#ffffff,#172433,#101012,#ffffff][min(10,safe-index)];
+    out property <color> fg: md3-dark ? #e6e0e9 : deco ? #f3f3f3 : monet ? monet-tones[5] : [#fbf3ff,#f4f3fc,#fff3f9,#f2f9f2,#edfafb,#fdf5ec,#f7f7fa,#211928,#f5f6fa,#f5f5f5,#171717][min(10,safe-index)];
+    out property <color> muted: md3-dark ? #cac4d0 : deco ? #aaaab0 : monet ? monet-tones[6] : [#d0bfd4,#c4cadc,#dec4d4,#c7d7c8,#bdd7d9,#e2cfb7,#c8c8d0,#695d70,#b9c3cf,#b7b7bb,#606060][min(10,safe-index)];
+    out property <color> outline: md3-dark ? #938f99 : deco ? #56565b : monet ? monet-tones[7] : [#59475e,#505b76,#745166,#52695a,#486970,#76644b,#5a5a63,#c0aec8,#818da0,#424246,#bcbcbc][min(10,safe-index)];
+    out property <color> selected: glass ? #8596b2 : primary;
+    out property <brush> panel: glass ? @linear-gradient(145deg,#d9e4f040 0%,#a7b5cf20 42%,#54657736 100%) : container;
+    out property <brush> sheet: glass ? @linear-gradient(128deg,#3b4757ef,#253140f2) : container;
+    out property <color> hero-glow: mono ? primary : light ? #6d4c86 : primary;
+    out property <[color]> accents: md3-dark ? [#d0bcff,#ccc2dc,#efb8c8,#cac4d0] : deco ? [#e4e4e4,#a4a4a4,#c4c4c4,#777777] : [#ff79be,#cbdc75,#e496ff,#aec7ff];
+}

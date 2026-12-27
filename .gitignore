@@ -1,0 +1,56 @@
+# Build byproducts / local tool state
+**/target/
+**/dist/
+**/node_modules/
+**/__pycache__/
+**/.gradle/
+**/.idea/
+**/.vscode/
+.DS_Store
+*.swp
+*.log
+*.tmp
+*.bak
+
+# Locally generated binaries and release payloads
+*.apk
+*.aab
+*.apks
+*.exe
+*.dll
+*.so
+*.dylib
+*.rlib
+*.deb
+*.pkg.tar.zst
+*.AppImage
+*.o
+
+# Do not check in credentials, signing keys, personal stores or session data
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+local.properties
+*.db
+*.sqlite
+*.sqlite3
+credentials.json
+config.json
+session.json
+**/local-artist-totals/
+**/private-logs/
+**/release-output/
+
+# Local signing recovery workspaces are never part of source releases.
+**/*signing-recovery*/
+
+private-build.json
+playback-*.json
+volume

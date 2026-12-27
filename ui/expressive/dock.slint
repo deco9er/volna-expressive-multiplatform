@@ -1,0 +1,183 @@
+import { TrackArt } from "track-art.slint";
+import { TrackMetadata } from "track-metadata.slint";
+import { ShellGate } from "shell-gate.slint";
+import { Glyph } from "assets.slint";
+import { GlassScene, GlassLens } from "glass.slint";
+import { Palette } from "palette.slint";
+import { ArtworkMeter } from "art-visuals.slint";
+component Hit inherits Rectangle {
+    in property <string> caption;
+    callback activated();
+    accessible-role: button;
+    accessible-label: caption; accessible-enabled: ShellGate.interactive;
+    accessible-action-default => { if ShellGate.interactive {root.activated();} }
+    forward-focus: f;
+    f := FocusScope { enabled:ShellGate.interactive; width: parent.width; height: parent.height;
+        key-pressed(ev) => { if ev.text == " " || ev.text == "\n" { if !ev.repeat { root.activated(); } return accept; } return reject; }
+    }
+    Rectangle { width: parent.width; height: parent.height; border-radius: 22px;
+        border-width: f.has-visible-focus ? 2px : 0px; border-color: Palette.primary;
+        background: hit.pressed ? Palette.fg.with-alpha(0.08) : hit.has-hover ? Palette.fg.with-alpha(0.035) : transparent;
+    }
+    hit := TouchArea { enabled:ShellGate.interactive; width: root.width; height: root.height; mouse-cursor: pointer; clicked => { f.focus(); root.activated(); } }
+}
+export component ExpressiveDock inherits Rectangle {
+    in property <length> bottom-inset: 0px;
+    in property <int> selected: 0;
+    in property <string> revision;
+    in property <bool> reverse;
+    in property <bool> has-track; in property <bool> playing;
+    in property <string> title; in property <string> artist; in property <image> cover;
+    in property <float> progress;
+    callback select(int);
+    callback toggle-play();
+    callback open-player();
+    out property <length> reserved: 72px + (has-track ? 66px : 0px) + bottom-inset;
+    height: root.reserved; background:@linear-gradient(180deg,Palette.surface.with-alpha(0.15),Palette.surface.with-alpha(0.55),Palette.surface.with-alpha(0.82));
+    if root.has-track: mini := Rectangle {
+        x: max(10px, (root.width - 780px)/2); y: 0px;
+        width: min(root.width - 20px, 780px); height: 58px; border-radius: 0px;
+        background: transparent;
+        animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
+        border-width: 0px;
+        Rectangle { x: 8px; y: 8px; width: 42px; height: 42px; border-radius: 12px; clip: true; background: Palette.raised;
+            TrackArt { art:root.cover; compact:true; revision:root.revision; reverse:root.reverse; }
+        }
+        TrackMetadata {
+            x:62px; y:7px; width:parent.width - 125px; height:44px;
+            smooth:Palette.motion; revision:root.revision; title:root.title; artists:root.artist;
+            centered:false; title-size:15px; subtitle-size:12px; title-height:21px;
+            subtitle-top:21px; title-weight:600; ink:Palette.fg; subtle:Palette.muted;
+        }
+        Hit { x: 0px; y: 0px; width: parent.width - 57px; height: parent.height; caption: "Открыть плеер"; activated => { root.open-player(); } }
+        Rectangle { x: parent.width - 50px; y: 7px; width: 44px; height: 44px; border-radius: 22px; background: Palette.glass ? #dbe8ff1b : Palette.primary;
+            if Palette.glass: GlassLens { radius:22px; material:"clear"; sample-scene:false; active:true; strong:true; }
+            Image { width: 22px; height: 22px; source: root.playing ? Glyph.pause : Glyph.play-solid; colorize: Palette.glass ? Palette.fg : Palette.on-primary; }
+            Hit { caption: root.playing ? "Пауза" : "Воспроизвести"; activated => { root.toggle-play(); } }
+        }
+        Rectangle { x: 16px; y: parent.height - 2px; width: (parent.width - 32px)*clamp(root.progress,0,1); height: 2px; border-radius: 1px; background: Palette.primary; }
+    }
+    nav := Rectangle {
+        x: max(8px, (root.width - 780px)/2); y: root.has-track ? 64px : 0px;
+        width: min(root.width - 16px,780px); height: 63px; border-radius: Palette.glass ? 26px : 0px;
+        background: transparent;
+        if Palette.glass: GlassLens { radius: 26px; material: "regular"; strong: true; }
+        animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
+        border-width: 0px;
+        Rectangle {
+            x: root.selected * nav.width / 3 + (nav.width/3 - self.width)/2;
+            y:5px; width:76px; height:30px; border-radius:16px;
+            background: Palette.glass ? #dbe8ff22 : Palette.selected;
+            animate x { duration: Palette.motion ? 230ms : 0ms; easing: ease-in-out; }
+            if Palette.glass: GlassLens { radius:16px; material:"clear"; sample-scene:false; active:true; strong:true; }
+        }
+        for item[i] in [{lab:"Главная",image:Glyph.house},{lab:"Поиск",image:Glyph.search},{lab:"Коллекция",image:Glyph.library}]: Rectangle {
+            x: i*parent.width/3; y: 0px; width: parent.width/3; height: parent.height;
+            Image { y: 8px; width: 23px; height: 23px; source: item.image; colorize: root.selected == i ? (Palette.glass ? Palette.fg : Palette.on-primary) : Palette.muted; }
+            Text { y: 38px; width: parent.width; text: item.lab; font-size: 12px; font-weight: root.selected == i ? 600 : 500; color: Palette.fg; horizontal-alignment: center; }
+            Hit { caption: item.lab; activated => { root.select(i); } }
+        }
+    }
+}
+export component AppearanceSheet inherits Rectangle {
+    in property <bool> guest;
+    in-out property <bool> motion;
+    callback close();
+    callback account();
+    callback choose(int);
+    background: Palette.surface.with-alpha(0.35);
+    panel := Rectangle {
+        x: (parent.width - self.width)/2;
+        y: 8px;
+        width: min(parent.width - 16px, 580px);
+        height: parent.height - self.y;
+        clip: true;
+        border-top-left-radius: 28px;
+        border-top-right-radius: 28px;
+        background:Palette.surface.with-alpha(0.40);
+        if Palette.glass: GlassLens { radius: 28px; material: "frosted"; }
+        property <length> gutter: self.width < 330px ? 14px : 20px;
+        property <length> inner: self.width - self.gutter*2;
+
+        Rectangle {
+            x: panel.gutter - 6px; y: 8px; width: 48px; height: 48px;
+            Image { width: 23px; height: 23px; source: Glyph.arrow-left; colorize: Palette.fg; }
+            Hit { caption: "Назад"; activated => { root.close(); } }
+        }
+        Text { x: panel.gutter; y: 64px; width: panel.inner; text: "Оформление"; color: Palette.fg; font-size: 33px; font-weight: 700; }
+        list := Flickable {
+            x: panel.gutter; y: 119px; width: panel.inner; height: max(0px,panel.height - self.y);
+            content-width: self.width; content-height: max(self.height,body.height);
+            body := Rectangle {
+                x: 0px; y: 0px; width: list.width;
+                property <int> columns: self.width < 285px ? 1 : 2;
+                property <length> palette-h: (self.columns == 2 ? 7 : 14) * 50px;
+                height: 398px + self.palette-h;
+                Text { x: 0px; y: 0px; width: parent.width; height: 24px; text: "Материал"; color: Palette.muted; font-size: 14px; font-weight: 600; }
+                Rectangle {
+                    x: 0px; y: 32px; width: body.width; height: 76px; border-radius: 20px;
+                    background: Palette.glass ? Palette.raised.with-alpha(0.54) : Palette.container;
+                    if Palette.glass: GlassLens { radius: 20px; material: "regular"; }
+                    // Overlapping lenses distinguish this option by shape as well as color.
+                    Rectangle { x: 18px; y: 19px; width: 30px; height: 32px; border-radius: 11px; background: @linear-gradient(145deg,#c7d7e9,#566674); }
+                    Rectangle { x: 28px; y: 27px; width: 30px; height: 32px; border-radius: 11px; background: @linear-gradient(135deg,#d4e4f0a8,#688592a8); border-color: #e6f4f4a8; border-width: 1px; }
+                    Text { x: 72px; y: 14px; height: 24px; width: parent.width - 123px; text: "Стекло"; font-size: 19px; font-weight: 650; color: Palette.fg; }
+                    Text { x: 72px; y: 40px; height: 21px; width: parent.width - 123px; text: "Прозрачные слои"; font-size: 13px; color: Palette.muted; overflow: elide; }
+                    Rectangle { x: parent.width - 42px; y: 25px; width: 26px; height: 26px; border-radius: 13px; background: Palette.glass ? Palette.primary : transparent; border-width: Palette.glass ? 0px : 1px; border-color: Palette.muted;
+                        if Palette.glass: Path { x: 5px; y: 5px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: Palette.on-primary; stroke-width: 2.4px; }
+                    }
+                    Hit { caption: "Стекло"; accessible-checkable: true; accessible-checked: Palette.glass; activated => { root.choose(8); } }
+                }
+                Text { x: 0px; y: 133px; width: parent.width; height: 24px; text: "Material 3 и Monet"; font-size: 14px; font-weight: 600; color: Palette.muted; }
+                for item[i] in [
+                    {name:"Сирень",color:#d7a4ef,shade:#513d60},{name:"Черника",color:#b9c3ff,shade:#515e8c},
+                    {name:"Розовый кварц",color:#ffb1d2,shade:#905471},{name:"Лес",color:#b6d2b2,shade:#536e59},
+                    {name:"Океан",color:#90d7e1,shade:#436e79},{name:"Янтарь",color:#f4c38b,shade:#89694b},
+                    {name:"Графит",color:#dadce2,shade:#6c6d79},{name:"Светлая MD3",color:#f4e7f5,shade:#a481af},
+                    {name:"Ink · Тёмная",color:#f5f5f5,shade:#101012},{name:"Paper · Светлая",color:#f6f6f4,shade:#171717},
+                    {name:"Monet · Тёмная",color:Palette.monet-dark[3],shade:Palette.monet-dark[0]},{name:"Monet · Светлая",color:Palette.monet-light[3],shade:Palette.monet-light[0]},
+                    {name:"deco9er",color:#ffffff,shade:#111112},{name:"Тёмная MD3",color:#d0bcff,shade:#141218}
+                ]: option-row := Rectangle {
+                    property <int> theme-id: i < 8 ? i : i + 1;
+                    x: mod(i,body.columns)*(body.width + 6px)/body.columns;
+                    y: 166px + floor(i/body.columns)*50px;
+                    width: (body.width - (body.columns - 1)*6px)/body.columns; height: 46px; border-radius: 15px;
+                    background: Palette.index == option-row.theme-id ? (Palette.light ? Palette.container : Palette.raised) : transparent;
+                    Rectangle { x: 10px; y: 11px; width: 24px; height: 24px; border-radius: 12px; clip: true; background: item.color;
+                        Rectangle { x: 0px; y: 15px; width: parent.width; height: 9px; background: item.shade; }
+                        if Palette.index == option-row.theme-id: Path { x: 4px; y: 3px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: #1b2027; stroke-width: 2.5px; }
+                    }
+                    Text { x: 43px; y: 0px; width: parent.width - 46px; height: parent.height; vertical-alignment: center; text: item.name;
+                        font-size: parent.width < 151px ? 13px : 14px; font-weight: Palette.index == option-row.theme-id ? 650 : 500; color: Palette.fg; wrap: word-wrap; }
+                    Hit { caption: item.name; accessible-checkable: true; accessible-checked: Palette.index == option-row.theme-id; activated => { root.choose(option-row.theme-id); } }
+                }
+                Rectangle { x: 0; y: 171px + body.palette-h; width: parent.width; height: 1px; background: Palette.muted.with-alpha(0.23); }
+                Rectangle { x: 0px; y: 181px + body.palette-h; width: parent.width; height: 66px;
+                    Text { x: 2px; y: 8px; height: 25px; width: parent.width - 64px; text: "Живой фон"; font-size: 15px; font-weight: 600; color: Palette.fg; vertical-alignment: center; }
+                    Text { x: 2px; y: 34px; height: 22px; width: parent.width - 64px; text: ArtworkMeter.orb-mode ? "Движение фона темы" : "Статичный фон темы"; font-size: 12px; color: Palette.muted; overflow: elide; }
+                    Rectangle { x: parent.width - 48px; y: 20px; width: 46px; height: 27px; border-radius: 14px; background: ArtworkMeter.orb-mode ? Palette.primary : Palette.raised;
+                        border-width: ArtworkMeter.orb-mode ? 0px : 1px; border-color: Palette.muted;
+                        Rectangle { x: ArtworkMeter.orb-mode ? 22px : 4px; y: 4px; width: 19px; height: 19px; border-radius: 10px; background: ArtworkMeter.orb-mode ? Palette.on-primary : Palette.muted; animate x { duration: Palette.motion ? 150ms : 0ms; easing: ease-out; } }
+                    }
+                    Hit { caption: "Живой фон"; accessible-checkable: true; accessible-checked: ArtworkMeter.orb-mode; activated => { ArtworkMeter.orb-mode = !ArtworkMeter.orb-mode; } }
+                }
+                Rectangle { x: 0; y: 252px + body.palette-h; width: parent.width; height: 1px; background: Palette.muted.with-alpha(0.23); }
+                Rectangle { x: 0px; y: 257px + body.palette-h; width: parent.width; height: 56px;
+                    Text { x: 2px; y: 0px; height: parent.height; width: parent.width - 64px; text: "Плавные анимации"; font-size: 15px; color: Palette.fg; vertical-alignment: center; wrap: word-wrap; }
+                    Rectangle { x: parent.width - 48px; y: 15px; width: 46px; height: 27px; border-radius: 14px; background: root.motion ? Palette.primary : Palette.raised;
+                        border-width: root.motion ? 0px : 1px; border-color: Palette.muted;
+                        Rectangle { x: root.motion ? 22px : 4px; y: 4px; width: 19px; height: 19px; border-radius: 10px; background: root.motion ? Palette.on-primary : Palette.muted; animate x { duration: Palette.motion ? 150ms : 0ms; easing: ease-out; } }
+                    }
+                    Hit { caption: "Плавные анимации"; accessible-checkable: true; accessible-checked: root.motion; activated => { root.motion = !root.motion; } }
+                }
+                Rectangle { x: 0; y: 322px + body.palette-h; width: parent.width; height: 1px; background: Palette.muted.with-alpha(0.23); }
+                Rectangle { x: 0px; y: 327px + body.palette-h; width: parent.width; height: 56px;
+                    Image { x: 2px; y: 17px; width: 21px; height: 21px; source: Glyph.user-round; colorize: Palette.muted; }
+                    Text { x: 36px; y: 0px; height: parent.height; width: parent.width - 68px; text: root.guest ? "Войти в аккаунт" : "Профиль и настройки"; color: Palette.fg; font-size: 15px; vertical-alignment: center; }
+                    Image { x: parent.width - 22px; y: 17px; width: 21px; height: 21px; source: Glyph.chevron-right; colorize: Palette.muted; }
+                    Hit { caption: root.guest ? "Войти в аккаунт" : "Профиль и настройки"; activated => { root.account(); } }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+import { Palette } from "palette.slint";
+
+// The native active theme is the scene; do not sample an unrelated static
+// photo behind controls. On unsupported backends use a quiet tonal gradient.
+export component GlassScene inherits Rectangle {
+    background: Palette.scene-ready ? transparent : @linear-gradient(145deg,Palette.surface,Palette.container,Palette.surface);
+}
+// Native Slint backdrop filtering is not available on all target GPUs.
+// Frosted translucency + soft tonal gradient approximates the material without
+// pretending a static screenshot is a live blur; no separate highlight stripe.
+export component GlassLens inherits Rectangle {
+    in property <length> radius:22px;
+    in property <bool> strong;
+    in property <bool> frost:true;
+    in property <string> material:"regular";
+    in property <bool> sample-scene:true;
+    in property <bool> active:false;
+    border-radius:root.radius; clip:true;
+    drop-shadow-blur:root.strong ? 9px : 0px;
+    drop-shadow-offset-y:2px; drop-shadow-color:#060c1630;
+    background:root.material=="clear" ? @linear-gradient(145deg,#dce8f51f,#b5c5d00b,#dde9ff13)
+        : root.material=="frosted" ? @linear-gradient(145deg,Palette.container.with-alpha(0.82),Palette.surface.with-alpha(0.68),Palette.container.with-alpha(0.83))
+        : @linear-gradient(145deg,Palette.raised.with-alpha(0.37),Palette.container.with-alpha(0.30),Palette.raised.with-alpha(0.23));
+    border-width:root.strong ? 1px : 0.6px;
+    border-color:root.active ? Palette.primary.with-alpha(0.62) : Palette.outline.with-alpha(0.46);
+    animate background { duration:Palette.motion ? 160ms : 0ms; easing:ease-in-out; }
+}
