@@ -1,9 +1,9 @@
 //! Parse only stable releases and compatible, digest-bearing assets from our repository.
 use serde_json::Value;
 
-pub const REPOSITORY: &str = "https://github.com/deco9er/volna-expressive";
-pub const RELEASES: &str = "https://github.com/deco9er/volna-expressive/releases";
-pub const LATEST_API: &str = "https://api.github.com/repos/deco9er/volna-expressive/releases/latest";
+pub const REPOSITORY: &str = "https://github.com/deco9er/volna-expressive-multiplatform";
+pub const RELEASES: &str = "https://github.com/deco9er/volna-expressive-multiplatform/releases";
+pub const LATEST_API: &str = "https://api.github.com/repos/deco9er/volna-expressive-multiplatform/releases/latest";
 const MAX_ASSET: u64 = 512 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,9 +13,9 @@ impl Platform {
         match self {
             Self::ArchX64 => &["volna-expressive-linux-x86_64.pkg.tar.zst", "volna-expressive-linux-x86_64.tar.gz"],
             Self::LinuxX64 => &["volna-expressive-linux-x86_64.tar.gz"],
-            Self::WindowsX64 => &["volna-expressive-windows-x86_64.zip"],
-            Self::AndroidArm64 => &["volna-expressive-android-arm64-v8a.apk"],
-            Self::AndroidX64 => &["volna-expressive-android-x86_64.apk"],
+            Self::WindowsX64 => &["Volna-Expensive.exe"],
+            Self::AndroidArm64 => &["Volna-Expensive.apk"],
+            Self::AndroidX64 => &["Volna-Expensive-x86_64.apk"],
             Self::Unsupported => &[],
         }
     }
@@ -55,6 +55,8 @@ impl Asset {
 #[derive(Clone, Debug)]
 pub struct Release {
     pub version: String,
+    pub notes: String,
+    pub signature: String,
     pub page: String,
     pub asset: Option<Asset>,
     // Legacy desktop source in the Android archive has a Windows updater.
@@ -107,7 +109,11 @@ pub fn parse_release(v: &Value, current: &str, platform: Platform) -> Result<Opt
         if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
         Some(Asset { name: name.to_string(), url, size, sha256: digest.to_ascii_lowercase() })
     });
-    Ok(Some(Release { version: tag.strip_prefix('v').unwrap_or(tag).into(), page: canonical_page, asset, exe: None }))
+    let body = v["body"].as_str().unwrap_or("");
+    let signature = body.lines().find_map(|line|line.trim().strip_prefix("<!-- windows-rsa-sha256:")?.strip_suffix(" -->")).unwrap_or("").to_string();
+    let notes = body.lines().filter(|l| !l.trim().starts_with("<!--")).map(|l|l.trim_start_matches('#').trim()).collect::<Vec<_>>().join("\n");
+    let notes = if notes.trim().is_empty() { "Автор выпуска не добавил описание.".into() } else { notes.trim().chars().take(5000).collect() };
+    Ok(Some(Release { notes, signature, version: tag.strip_prefix('v').unwrap_or(tag).into(), page: canonical_page, asset, exe: None }))
 }
 
 #[cfg(test)]
@@ -122,6 +128,14 @@ mod tests {
         json!({"state":"uploaded","name":name,
             "browser_download_url":format!("{RELEASES}/download/{tag}/{name}"),
             "digest":format!("sha256:{}","aB".repeat(32)), "size":12345})
+    }
+    #[test] fn extracts_visible_notes_and_separate_signature() {
+        let mut v=release("v1.2.25");
+        v["body"]=json!("## Что добавлено\r\n• Прогресс\r\n\r\n<!-- windows-rsa-sha256:abc123== -->");
+        let r=parse_release(&v,"1.2.24",Platform::WindowsX64).unwrap().unwrap();
+        assert_eq!(r.notes,"Что добавлено\n• Прогресс");
+        assert_eq!(r.signature,"abc123==");
+        assert!(parse_release(&v,"1.2.25",Platform::WindowsX64).unwrap().is_none());
     }
     #[test] fn strict_versions() {
         assert_eq!(parse_version("v1.10.0"),Some((1,10,0)));
@@ -147,8 +161,8 @@ mod tests {
         let mut v=release("v1.2.10");
         let arch="volna-expressive-linux-x86_64.pkg.tar.zst";
         let tar="volna-expressive-linux-x86_64.tar.gz";
-        let apk="volna-expressive-android-arm64-v8a.apk";
-        let win="volna-expressive-windows-x86_64.zip";
+        let apk="Volna-Expensive.apk";
+        let win="Volna-Expensive.exe";
         v["assets"]=json!([asset("v1.2.10",apk),asset("v1.2.10",tar),asset("v1.2.10",arch),asset("v1.2.10",win)]);
         for (p,name) in [(Platform::AndroidArm64,apk),(Platform::ArchX64,arch),(Platform::LinuxX64,tar),(Platform::WindowsX64,win)]{
             let a=parse_release(&v,"1.2.9",p).unwrap().unwrap().asset.unwrap();
@@ -159,15 +173,15 @@ mod tests {
         assert!(parse_release(&v,"1.2.9",Platform::Unsupported).unwrap().unwrap().asset.is_none());
     }
     #[test] fn rejects_missing_bad_digest_sizes_and_host() {
-        let name="volna-expressive-android-arm64-v8a.apk";
+        let name="Volna-Expensive.apk";
         for field in ["digest","size","browser_download_url","state"] {
             let mut a=asset("v1.2.10",name); a[field]=Value::Null;
             let mut v=release("v1.2.10"); v["assets"]=json!([a]);
             assert!(parse_release(&v,"1.2.9",Platform::AndroidArm64).unwrap().unwrap().asset.is_none());
         }
-        for bad_url in ["http://github.com/deco9er/volna-expressive/releases/download/v1.2.10/x",
+        for bad_url in ["http://github.com/deco9er/volna-expressive-multiplatform/releases/download/v1.2.10/x",
             "https://github.com.example.invalid/foo","https://github.com/other/volna-expressive/releases/download/v1.2.10/x",
-            "https://user@github.com/deco9er/volna-expressive/releases/download/v1.2.10/x"] {
+            "https://user@github.com/deco9er/volna-expressive-multiplatform/releases/download/v1.2.10/x"] {
             let mut a=asset("v1.2.10",name); a["browser_download_url"]=json!(bad_url);
             let mut v=release("v1.2.10");v["assets"]=json!([a]);
             assert!(parse_release(&v,"1.2.9",Platform::AndroidArm64).unwrap().unwrap().asset.is_none());

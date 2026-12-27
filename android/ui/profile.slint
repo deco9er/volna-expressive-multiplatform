@@ -39,6 +39,9 @@ export global Prof {
     in property <[string]> eq-presets;
     in-out property <[float]> eq-gains;
     in property <string> version;
+    in-out property <bool> update-open;
+    in property <string> update-notes;
+    in property <int> update-percent: -1;
     in property <string> update;
     in property <string> update-status;
     in property <bool> update-can-download;
@@ -415,7 +418,7 @@ component SettingsPage inherits Screen {
         SetRow { icons: root.icons; title: "Профиль"; text: Prof.name; clicked => { Prof.screen = 1; } }
         SetRow { icons: root.icons; title: "Выйти из аккаунта"; clicked => { Prof.logout-open = true; } }
         Section { text: "Обновления Волны"; }
-        if !Prof.pc: SetRow {
+        SetRow {
             icons: root.icons;
             title: "Автоматическая проверка";
             text: "При запуске и раз в 6 часов · GitHub Волны";
@@ -423,7 +426,7 @@ component SettingsPage inherits Screen {
             on: Prof.updates;
             clicked => { Prof.updates = !Prof.updates; Prof.changed(); if Prof.updates { Prof.link("check-update"); } }
         }
-        if !Prof.pc: SetRow {
+        SetRow {
             icons: root.icons;
             title: "Проверить обновления";
             text: Prof.update-status;
@@ -433,14 +436,14 @@ component SettingsPage inherits Screen {
         SetRow {
             icons: root.icons;
             title: Prof.update != "" ? "Открыть релиз " + Prof.update : "Все релизы Волны";
-            text: "github.com/deco9er/volna-expressive";
+            text: "github.com/deco9er/volna-expressive-multiplatform";
             kind: 2;
             clicked => { Prof.link("update"); }
         }
         if Prof.update-can-download: SetRow {
             icons: root.icons;
-            title: Prof.update-busy ? "Подождите…" : Prof.update-ready ? "Установить проверенный APK" : "Скачать обновление";
-            text: "Установка только с подтверждением Android";
+            title: Prof.update-busy ? "Подождите…" : Prof.update-ready ? "Установить обновление" : "Скачать обновление";
+            text: Prof.pc ? "С перезапуском приложения" : "Установка с подтверждением Android";
             kind: 2; available: !Prof.update-busy;
             clicked => { Prof.link("download-update"); }
         }
@@ -574,8 +577,8 @@ export component AboutPage inherits Screen {
     background: Palette.scene-ready || Prof.wallpaper-present ? Palette.surface.with-alpha(0.10) : Palette.surface;
     links := VerticalLayout {
         alignment: start;
-        SetRow { title: "Волна · Expressive"; text: "Версия " + Prof.version + (Prof.update != "" ? " · доступна " + Prof.update : ""); clicked => { Prof.link("update"); } }
-        if !Prof.pc: SetRow { title: "Проверить обновления"; text: Prof.update-status; clicked => { Prof.link("check-update"); } }
+        SetRow { title: "Волна Expensive"; text: "Версия " + Prof.version + (Prof.update != "" ? " · доступна " + Prof.update : ""); clicked => { Prof.link("update"); } }
+        SetRow { title: "Проверить обновления"; text: Prof.update-status; clicked => { Prof.link("check-update"); } }
         Section { text: "Документы"; }
         SetRow { title: "Лицензионное соглашение"; clicked => { Prof.link("terms"); } }
         SetRow { title: "Сторонние компоненты"; clicked => { Prof.link("components"); } }

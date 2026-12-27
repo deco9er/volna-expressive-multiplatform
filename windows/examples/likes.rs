@@ -73,6 +73,18 @@ fn main() {
         }
         ui.global::<Pages>().set_shown(true);
     }
+    if mode=="update" || mode=="progress" {
+        let p=ui.global::<Prof>();
+        p.set_update_open(true);
+        p.set_update("1.2.26".into());
+        p.set_update_notes("Что добавлено\n• Проверка обновлений при запуске.\n• Пропуск отдельных версий.\n\nЧто изменено\n• Во время загрузки видны проценты и размер файла.".into());
+        p.set_update_status("Обновление доступно для этого устройства.".into());
+        if mode=="progress" {
+            p.set_update_busy(true);
+            p.set_update_status("Загрузка · 8,4 из 12,5 МБ".into());
+            p.set_update_percent(67);
+        }
+    }
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::from_millis(if mode=="volume" {1300} else if mode=="queue" {1950} else {850}), move || {
         if mode=="search" {assert!(weak.unwrap().get_wave_moving());}

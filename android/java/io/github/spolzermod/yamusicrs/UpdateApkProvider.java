@@ -16,8 +16,8 @@ import java.util.List;
 public final class UpdateApkProvider extends ContentProvider {
     static boolean validDirectory(String name) { return name != null && name.matches("download-[0-9]+-[0-9]+-[0-9]+"); }
     static boolean validApk(String name) {
-        return "volna-expressive-android-arm64-v8a.apk".equals(name) ||
-               "volna-expressive-android-x86_64.apk".equals(name);
+        return "Volna-Expensive.apk".equals(name) ||
+               "Volna-Expensive-x86_64.apk".equals(name);
     }
     static File updateRoot(android.content.Context ctx) throws IOException {
         return new File(ctx.getCacheDir(), "yamusic-rs/updates").getCanonicalFile();

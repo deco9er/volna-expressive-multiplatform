@@ -17,6 +17,7 @@ impl Gate {
 }
 pub struct Ticket<'a>{gate:&'a Gate,epoch:u64,manual:bool}
 impl Ticket<'_> {
+    pub fn manual(&self)->bool { self.manual }
     pub fn valid(&self)->bool {
         self.gate.epoch.load(Ordering::SeqCst)==self.epoch && (self.manual || self.gate.enabled())
     }

@@ -82,7 +82,7 @@ component LoginScreen inherits Rectangle {
             padding-left: 24px;
             padding-right: 24px;
             SoftTitle {
-                text: "Волна"; color: Palette.primary; font-weight: 700; font-size: 23px; horizontal-alignment: center;
+                text: "Волна Expensive"; color: Palette.primary; font-weight: 700; font-size: 23px; horizontal-alignment: center;
             }
             SoftTitle {
                 text: "Вход в Яндекс Музыку"; color: Palette.fg; font-size: 26px; font-weight: 700; wrap: word-wrap; horizontal-alignment: center;
@@ -145,7 +145,7 @@ component EdgeSwipeGuard inherits Window {
 }
 
 export component App inherits EdgeSwipeGuard {
-    title: "Волна · Expressive";
+    title: "Волна Expensive";
     background: Palette.surface;
     animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
     default-font-family: Prof.pc ? "Segoe UI" : "YS Text";
@@ -192,7 +192,7 @@ export component App inherits EdgeSwipeGuard {
     // Reserve the same real page and dock geometry throughout the player transition.
     property <bool> show-dock: root.logged-in && !root.auth-open && !Pages.viewer-open && root.home-screen != "player" && !root.appearance-open && Prof.screen == 0;
     property <bool> shell-reveal: !player.open || player-swipe.swiping || player.y > 1px;
-    property <bool> shell-interactive: root.logged-in && !player.open && !player.visible && !player-swipe.swiping;
+    property <bool> shell-interactive: !Prof.update-open && root.logged-in && !player.open && !player.visible && !player-swipe.swiping;
     changed shell-interactive => { ShellGate.interactive = root.shell-interactive; }
 
     property <int> home-reset;
@@ -744,7 +744,59 @@ export component App inherits EdgeSwipeGuard {
 
     // Called directly on the event loop by Android's committed Back. No dependency
     // on the last focused Slint item. Dismiss exactly one visible surface.
+    if Prof.update-open: Rectangle {
+        x:0px; y:0px; width:root.width; height:root.height; background:#0009;
+        entry := Entrance { }
+        opacity:entry.amount;
+        TouchArea { }
+        panel := Rectangle {
+            width:min(464px,parent.width - 28px);
+            height:min(456px,parent.height - 44px);
+            x:(parent.width - self.width)/2; y:(parent.height - self.height)/2 + 12px*(1 - entry.amount);
+            border-radius:28px; background:Palette.container; clip:true;
+            property <length> pad: self.width < 330px ? 14px : 22px;
+            Text { x:panel.pad; y:18px; width:panel.width - 2*panel.pad; height:24px;
+                text:"Волна Expensive  ·  " + Prof.update; color:Palette.primary; font-size:15px; font-weight:600; }
+            Text { x:panel.pad; y:45px; width:panel.width - 2*panel.pad; height:34px;
+                text:"Доступно обновление"; color:Palette.fg; font-size:panel.width < 320px ? 20px : 23px; font-weight:750; }
+            notes := Flickable {
+                x:panel.pad; y:88px; width:panel.width - 2*panel.pad; height:max(0px,panel.height - 236px);
+                content-width:self.width; content-height:max(self.height,body.preferred-height + 8px);
+                body := Text { x:0px; y:0px; width:notes.width; text:Prof.update-notes;
+                    wrap:word-wrap; color:Palette.fg; font-size:15px; }
+            }
+            Text { x:panel.pad; y:panel.height - 145px; width:panel.width - 2*panel.pad; height:54px;
+                text:Prof.update-status; color:Palette.muted; vertical-alignment:center;
+                wrap:word-wrap; overflow:elide; font-size:13px; }
+            if Prof.update-percent >= 0: Rectangle {
+                x:panel.pad; y:panel.height - 84px; width:panel.width - 2*panel.pad - 54px;
+                height:7px; border-radius:4px; background:Palette.raised;
+                Rectangle { x:0px; width:parent.width*clamp(Prof.update-percent/100,0,1);
+                    height:parent.height; border-radius:4px; background:Palette.primary;
+                    animate width { duration:Palette.motion ? 110ms : 0ms; } }
+                Text { x:parent.width + 4px; width:50px; horizontal-alignment:right;
+                    text:Prof.update-percent + "%"; font-size:14px; color:Palette.primary; }
+            }
+            for i in 2: Rectangle {
+                x:panel.pad + (i==0 ? 0px : (panel.width - 2*panel.pad)*0.55 + 4px);
+                y:panel.height - 62px; height:46px;
+                width:(panel.width - 2*panel.pad)*(i==0 ? 0.55 : 0.45) - 4px;
+                border-radius:23px; background:i==0 ? Palette.raised : Palette.primary;
+                opacity:Prof.update-busy ? 0.65 : 1;
+                property <string> caption:i==0 ? "Пропустить версию" : Prof.update-busy ? "Обновление…" : Prof.update-ready ? "Установить" : "Обновить";
+                Text { width:parent.width - 8px; height:parent.height; wrap:word-wrap; text:parent.caption;
+                    color:i==0 ? Palette.fg : Palette.on-primary; horizontal-alignment:center; vertical-alignment:center;
+                    font-size:panel.width < 390px ? 13px : 15px; font-weight:600; }
+                accessible-role:button; accessible-label:self.caption; accessible-enabled:!Prof.update-busy;
+                accessible-action-default => { if !Prof.update-busy { Prof.link(i==0 ? "skip-update" : "download-update"); } }
+                TouchArea { enabled:!Prof.update-busy; mouse-cursor:pointer;
+                    clicked => { Prof.link(i==0 ? "skip-update" : "download-update"); } }
+            }
+        }
+    }
+
     public function handle-back() {
+        if Prof.update-open { Prof.update-open=false; back.focus(); return; }
         if !root.foreground-active { return; }
         if !root.logged-in {
             root.exit-armed = false;

@@ -43,7 +43,7 @@ unsafe fn notify(hwnd: HWND, operation: u32) -> bool {
         data.uCallbackMessage = TRAY;
         data.hIcon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
         if data.hIcon.is_null() { data.hIcon = LoadIconW(null_mut(), IDI_APPLICATION); }
-        for (dst, src) in data.szTip.iter_mut().zip("Волна · Expressive".encode_utf16()) {
+        for (dst, src) in data.szTip.iter_mut().zip("Волна Expensive".encode_utf16()) {
             *dst = src;
         }
     }
@@ -54,6 +54,7 @@ fn foreground(active: bool) {
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = crate::UI.get().and_then(|w| w.upgrade()) {
             ui.set_foreground_active(active);
+            crate::profile::update_foreground(active);
         }
     });
 }

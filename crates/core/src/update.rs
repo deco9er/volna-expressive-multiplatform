@@ -3,7 +3,7 @@
 #[path="check_gate.rs"] mod gate;
 #[path="verified_io.rs"] mod verified_io;
 #[path="update_download.rs"] mod update_download;
-pub use update_download::download_verified;
+pub use update_download::{download_verified, download_progress};
 pub use metadata::{Release, Asset, Platform, REPOSITORY, RELEASES};
 pub use gate::Ticket;
 pub static CHECKS:gate::Gate=gate::Gate::new();
@@ -24,7 +24,7 @@ pub struct AppInfo<'a>{pub name:&'a str,pub version:&'a str,pub repository:&'a s
 pub fn changes_url(_app:AppInfo<'_>,version:&str)->String{metadata::changes_url(version)}
 pub fn http_client(app:AppInfo<'_>)->Result<reqwest::blocking::Client,String>{
     reqwest::blocking::Client::builder()
-        .user_agent(format!("Volna-Expressive/{}",app.version))
+        .user_agent(format!("Volna-Expensive/{}",app.version))
         .https_only(true).redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30)).connect_timeout(Duration::from_secs(10))
         .build().map_err(|e|e.to_string())

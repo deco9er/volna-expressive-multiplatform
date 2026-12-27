@@ -5588,7 +5588,7 @@ dependencies = [
 
 [[package]]
 name = "volna-windows"
-version = "1.2.24"
+version = "1.2.25"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5597,7 +5597,9 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "raw-window-handle",
  "reqwest",
+ "ring",
  "serde_json",
+ "sha2",
  "slint",
  "slint-build",
  "windows-sys 0.61.2",

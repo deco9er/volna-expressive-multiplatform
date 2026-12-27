@@ -47,15 +47,19 @@ fn fresh_file(path:&Path)->Result<File,String>{
 }
 
 pub fn download_verified(asset:&Asset,root:&Path)->Result<PathBuf,String>{
+    download_progress(asset, root, |_| {})
+}
+
+pub fn download_progress(asset:&Asset,root:&Path,progress:impl FnMut(u64))->Result<PathBuf,String>{
     // Asset has private fields and can be created only by the pinned release parser.
     let url=reqwest::Url::parse(asset.url()).map_err(|_|"Некорректная ссылка пакета")?;
     if url.scheme()!="https" || url.host_str()!=Some("github.com")
-        || !url.path().starts_with("/deco9er/volna-expressive/releases/download/")
+        || !url.path().starts_with("/deco9er/volna-expressive-multiplatform/releases/download/")
         || url.port_or_known_default()!=Some(443) || !url.username().is_empty()
         || url.password().is_some() || url.query().is_some() || url.fragment().is_some(){
         return Err("Некорректная ссылка пакета".into());
     }
-    let client=reqwest::blocking::Client::builder().user_agent("Volna-Expressive/update-download")
+    let client=reqwest::blocking::Client::builder().user_agent("Volna-Expensive/update-download")
         .https_only(true).gzip(false).timeout(Duration::from_secs(10*60)).connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::custom(|attempt|{
             if attempt.previous().len()<5 && allowed_redirect(attempt.url()){attempt.follow()}
@@ -67,7 +71,7 @@ pub fn download_verified(asset:&Asset,root:&Path)->Result<PathBuf,String>{
     let mut stage=staging(root)?;
     let part=stage.dir.join("payload.part"); let dest=stage.dir.join(asset.name());
     let mut file=fresh_file(&part)?;
-    super::verified_io::copy_verified(resp,&mut file,asset.size(),asset.sha256())?;
+    super::verified_io::copy_progress(resp,&mut file,asset.size(),asset.sha256(),progress)?;
     file.sync_all().map_err(|_|"Не удалось сохранить проверенный пакет")?;drop(file);
     std::fs::rename(&part,&dest).map_err(|_|"Не удалось завершить загрузку")?;
     stage.keep=true;Ok(dest)

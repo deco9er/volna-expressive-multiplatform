@@ -4,6 +4,10 @@ use crate::{sys, App, Prof};
 #[cfg_attr(windows, path = "../../windows/wallpaper.rs")]
 #[cfg_attr(not(windows), path = "wallpaper.rs")]
 mod wallpaper;
+#[cfg(windows)]
+#[path = "../../windows/upgrade.rs"]
+mod upgrade;
+fn skipped_path()->std::path::PathBuf {yamusic_core::config::dir().join("skipped-version")}
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -47,8 +51,12 @@ fn run_update_check(weak: &slint::Weak<App>, ticket: yamusic_core::update::Ticke
         if !ticket.valid() { return; }
         let Some(ui) = weak.upgrade() else { return; };
         let p = ui.global::<Prof>();
+        if p.get_update_busy() {return;}
         match result {
             Ok(Some(release)) => {
+                let skipped=std::fs::read_to_string(skipped_path()).ok().as_deref()==Some(&release.version);
+                let show=ticket.manual() || (!skipped && p.get_update().as_str()!=release.version);
+                p.set_update_notes(release.notes.clone().into());
                 let status = if release.asset.is_some() { "Пакет для этой платформы опубликован (есть SHA-256)" }
                     else { "Нет пакета с SHA-256 для этой платформы" };
                 p.set_update_status(status.into());
@@ -57,9 +65,14 @@ fn run_update_check(weak: &slint::Weak<App>, ticket: yamusic_core::update::Ticke
                 let ready = release.asset.as_ref().is_some_and(|a| VOLNA_READY.with(|r|
                     r.borrow().as_ref().is_some_and(|r| r.matches(&release.version,a))));
                 p.set_update_ready(ready);
+                if show && release.asset.is_some() {
+                    p.set_update_percent(if ready {100} else {-1});
+                    p.set_update_open(true);
+                }
                 VOLNA_RELEASE.with(|r| *r.borrow_mut() = Some(release));
             }
             Ok(None) => {
+                p.set_update_open(false);
                 p.set_update("".into());
                 p.set_update_can_download(false); p.set_update_ready(false);
                 p.set_update_status("Новых стабильных версий нет".into());
@@ -77,20 +90,36 @@ fn check_update_now(ui: &App) {
     std::thread::spawn(move || run_update_check(&weak, ticket));
 }
 
-#[cfg(not(windows))]
 fn download_or_install_update(ui:&App) {
     let p=ui.global::<Prof>();
     if p.get_update_busy() {return;}
     let Some(release) = VOLNA_RELEASE.with(|r|r.borrow().clone()) else{return;};
     let Some(asset) = release.asset else{sys::open_url(&release.page);return;};
     let ready=VOLNA_READY.with(|r|r.borrow().as_ref().filter(|r|r.matches(&release.version,&asset)).cloned());
+    p.set_update_open(true);
     p.set_update_busy(true);
     let weak=ui.as_weak();
     if let Some(ready)=ready{
-        p.set_update_status("Проверяем APK и подпись…".into());
+        p.set_update_status("Проверяем подпись и устанавливаем…".into());
+        #[cfg(windows)]
+        std::thread::spawn(move || {
+            let result=if UPDATE_FOREGROUND.load(Relaxed) {
+                upgrade::install(&ready.path,&ready.version,ready.asset.sha256(),&release.signature)
+            } else {Err("Вернитесь в приложение для установки".into())};
+            let _=slint::invoke_from_event_loop(move || {
+                let Some(ui)=weak.upgrade() else{return};
+                let p=ui.global::<Prof>(); p.set_update_busy(false);
+                match result {
+                    Ok(())=>{let _=slint::quit_event_loop();}
+                    Err(e)=>{p.set_update_status(e.into());p.set_update_ready(false);p.set_update_percent(-1);
+                        VOLNA_READY.with(|r|*r.borrow_mut()=None);}
+                }
+            });
+        });
+        #[cfg(not(windows))]
         std::thread::spawn(move||{
             let abi=if cfg!(target_arch="aarch64"){"arm64-v8a"}else{"x86_64"};
-            // A second explicit tap is required. Never open an installer when app is hidden.
+            // Only continue a user-initiated download while the app is visible.
             let code=if UPDATE_FOREGROUND.load(Relaxed){
                 sys::open_update_installer(&ready.path,&ready.version,ready.asset.sha256(),ready.asset.size(),abi)
             }else{"background".into()};
@@ -98,7 +127,7 @@ fn download_or_install_update(ui:&App) {
                 let Some(ui)=weak.upgrade() else{return;};let p=ui.global::<Prof>(); p.set_update_busy(false);
                 let message=match code.as_str(){
                     "installer"=>"Подтвердите обновление в системном установщике Android.",
-                    "permission"=>"Разрешите установку из Волны в Android и нажмите «Установить» ещё раз.",
+                    "permission"=>"Разрешите установку из Волны и нажмите «Установить» ещё раз.",
                     "wrong-lineage" | "signature"=>"APK подписан другой линией. Обновление запрещено.",
                     "hash"=>"SHA-256 или путь APK не совпадает. Скачайте его заново.",
                     "version"=>"Имя пакета или версия APK не подходят для обновления.",
@@ -113,9 +142,24 @@ fn download_or_install_update(ui:&App) {
             });
         });
     }else{
-        p.set_update_status("Скачиваем APK с GitHub…".into());
+        p.set_update_percent(0);
+        p.set_update_status("Подключаемся к GitHub…".into());
         std::thread::spawn(move||{
-            let result=yamusic_core::update::download_verified(&asset,&yamusic_core::config::cache_dir().join("updates"));
+            let mut last=0;
+            let total=asset.size();
+            let result=yamusic_core::update::download_progress(&asset,&yamusic_core::config::cache_dir().join("updates"),|bytes|{
+                let percent=((bytes*100/total).min(99)) as i32;
+                if percent<=last {return;}
+                last=percent;
+                let weak=weak.clone();
+                let _=slint::invoke_from_event_loop(move || {
+                    if let Some(ui)=weak.upgrade(){
+                        let p=ui.global::<Prof>();
+                        p.set_update_percent(percent);
+                        p.set_update_status(format!("Загрузка · {:.1} из {:.1} МБ",bytes as f64/1048576.,total as f64/1048576.).into());
+                    }
+                });
+            });
             let _=slint::invoke_from_event_loop(move||{
                 let Some(ui)=weak.upgrade()else{return;};let p=ui.global::<Prof>();p.set_update_busy(false);
                 match result{
@@ -124,13 +168,13 @@ fn download_or_install_update(ui:&App) {
                         let current=VOLNA_RELEASE.with(|r|r.borrow().as_ref().is_some_and(|r|r.asset.as_ref().is_some_and(|a|ready.matches(&r.version,a))));
                         VOLNA_READY.with(|r|*r.borrow_mut()=if current { Some(ready) } else { None });
                         p.set_update_ready(current);
-                        p.set_update_status(if current {
-                            "APK скачан, SHA-256 совпадает. Для установки нажмите кнопку ещё раз."
-                        } else {
-                            "APK проверен, но выбранный релиз изменился. Проверьте обновления и скачайте актуальную версию."
-                        }.into());
+                        p.set_update_percent(100);
+                        p.set_update_status("Загрузка завершена. Файл проверен.".into());
+                        if current && p.get_update_open() && UPDATE_FOREGROUND.load(Relaxed) {
+                            download_or_install_update(&ui);
+                        }
                     }
-                    Err(e)=>p.set_update_status(format!("Загрузка не удалась: {e}").into()),
+                    Err(e)=>{p.set_update_percent(-1);p.set_update_status(format!("Загрузка не удалась: {e}").into());}
                 }
             });
         });
@@ -140,7 +184,7 @@ fn start_updates(ui: &App) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         use std::time::Duration;
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(2));
         loop {
             if !UPDATE_FOREGROUND.load(Relaxed) {
                 std::thread::sleep(Duration::from_secs(30));
@@ -167,9 +211,8 @@ pub fn bind(ui: &App, player: &Player) {
     p.set_cover_motion(c.android_cover_motion);
     p.set_background_response(c.android_background_response.min(100) as i32);
     p.set_crossfade(c.crossfade_secs > 0);
-    p.set_updates(!cfg!(windows) && c.volna_updates_enabled.unwrap_or(true));
+    p.set_updates(c.volna_updates_enabled.unwrap_or(true));
     yamusic_core::update::CHECKS.set_enabled(p.get_updates());
-    #[cfg(not(windows))]
     start_updates(ui);
     p.set_eq_on(c.eq_on);
     p.set_eq_preset(c.eq_preset.min(eq::PRESETS.len() - 1) as i32);
@@ -272,8 +315,20 @@ pub fn bind(ui: &App, player: &Player) {
 
     let weak = ui.as_weak();
     p.on_link(move |id| {
+        if id=="skip-update" {
+            if let Some(ui)=weak.upgrade(){
+                let p=ui.global::<Prof>();
+                if p.get_update_busy(){return;}
+                let file=skipped_path();
+                let _=std::fs::create_dir_all(yamusic_core::config::dir());
+                if std::fs::write(file,p.get_update().as_str()).is_ok(){
+                    p.set_update_open(false);
+                    p.set_update_status("Версия пропущена. Можно установить вручную.".into());
+                }else{p.set_update_percent(-1);p.set_update_status("Не удалось сохранить выбор".into());}
+            }
+            return;
+        }
         if id == "download-update" {
-            #[cfg(not(windows))]
             if let Some(ui)=weak.upgrade() { download_or_install_update(&ui); }
             return;
         }

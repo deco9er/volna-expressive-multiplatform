@@ -1,6 +1,6 @@
 [package]
 name = "volna-windows"
-version = "1.2.24"
+version = "1.2.25"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -14,6 +14,8 @@ name = "Volna"
 path = "../android/src/lib.rs"
 
 [dependencies]
+ring = "0.17"
+sha2 = "0.10"
 yamusic-core = { path = "../crates/core" }
 slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "raw-window-handle-06", "renderer-femtovg", "renderer-software", "unstable-fontique-012"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip"] }

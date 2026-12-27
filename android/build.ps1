@@ -7,6 +7,7 @@ param(
     [ValidateSet('x86_64', 'arm64-v8a')] [string] $Abi = 'x86_64',
     [switch] $Install,
     [switch] $DebugBuild,
+    [string] $OutputDirectory,
     [switch] $Fast
 )
 # Не Stop: PowerShell 5.1 считает ошибкой любой вывод cargo в stderr. Внешние программы
@@ -50,7 +51,7 @@ if (-not $DebugBuild) { $cargoArgs += @('--profile', $buildProfile) }
 & cargo @cargoArgs
 if ($LASTEXITCODE -ne 0) { throw 'cargo build упал' }
 
-$out = "$target\apk"
+$out = if ($OutputDirectory) { $OutputDirectory } else { "$target\apk" }
 $stage = "$out\stage"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$stage\lib\$Abi" | Out-Null
