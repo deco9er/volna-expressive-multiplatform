@@ -537,7 +537,7 @@ component AlbumHead inherits Rectangle {
     in property <Icons> icons;
     callback action(int);
     height: 532px;
-    background: root.block.bg;
+    background: transparent;
     TouchArea {
         x: (root.width - 238px) / 2;
         y: 96px;
@@ -554,7 +554,7 @@ component AlbumHead inherits Rectangle {
         y: 344px;
         width: root.width - 32px;
         text: root.block.title;
-        color: #fffbe6;
+        color: Palette.fg;
         font-family: T.display-font;
         font-weight: 800;
         font-size: 30px;
@@ -574,7 +574,7 @@ component AlbumHead inherits Rectangle {
         }
         Text {
             text: root.block.subtitle;
-            color: #fffbe6;
+            color: Palette.fg;
             font-size: 16px;
             font-weight: 500;
             vertical-alignment: center;
@@ -594,17 +594,17 @@ component AlbumHead inherits Rectangle {
         spacing: 16px;
         RoundButton {
             icon: root.icons.download;
-            fill: #ffffff33;
-            tint: #fffbe6;
-            label-color: #fffbe6;
+            fill: Palette.raised;
+            tint: Palette.fg;
+            label-color: Palette.fg;
             label: "Скачать";
             clicked => { root.action(6); }
         }
         RoundButton {
             icon: root.block.liked ? root.icons.liked : root.icons.like;
-            fill: #ffffff33;
-            tint: #fffbe6;
-            label-color: #fffbe6;
+            fill: Palette.raised;
+            tint: Palette.fg;
+            label-color: Palette.fg;
             label: root.block.text;
             clicked => { root.action(0); }
         }
@@ -612,7 +612,7 @@ component AlbumHead inherits Rectangle {
             icon: Pages.here && Now.playing ? root.icons.pause : root.icons.play;
             fill: Palette.primary;
             tint: Palette.on-primary;
-            label-color: #fffbe6;
+            label-color: Palette.fg;
             label: Pages.here && Now.playing ? "Пауза" : "Слушать";
             clicked => { root.action(2); }
         }
@@ -891,6 +891,9 @@ component BlockView inherits Rectangle {
     height: root.top + root.body;
     init => { Pages.appeared(root.index); }
     changed index => { Pages.appeared(root.index); }
+    private property <string> page-identity: Pages.nav-id;
+    changed page-identity => { Pages.appeared(root.index); }
+    changed block => { Pages.appeared(root.index); }
 
     if root.has-heading: Heading {
         y: 0;

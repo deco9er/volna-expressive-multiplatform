@@ -4,6 +4,7 @@ import { MotionClock } from "motion-clock.slint";
 // Crisp vector-only sphere. Purely decorative: no TouchArea, focus, hit test,
 // texture, blur, network or audio generation. Host observes ordinary presses.
 export component DecoSphere inherits Rectangle {
+    in property <int> fps: 30;
     in property <bool> active: true;
     in property <bool> moving;
     in property <float> sound-level;
@@ -25,7 +26,7 @@ export component DecoSphere inherits Rectangle {
     changed moving => { if !root.moving { root.pulse-age = 1; } }
     changed active => { if !root.active { root.pulse-age = 1; } }
     MotionClock {
-        frame-interval: 33ms; active: root.active && root.moving;
+        frame-interval: (1000 / root.fps)*1ms; active: root.active && root.moving;
         step(delta) => {
             root.phase = mod(root.phase + 0.023*delta,6.2831853);
             root.pulse-age = min(1,root.pulse-age + delta*0.032);

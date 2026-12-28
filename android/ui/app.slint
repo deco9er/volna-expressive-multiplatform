@@ -169,11 +169,12 @@ export component App inherits EdgeSwipeGuard {
     out property <float> shader-level: ArtworkMeter.level;
     callback redraw-background();
     out property <bool> sphere-theme: Palette.sphere;
+    out property <bool> theme-background: ArtworkMeter.orb-mode && Palette.index != 9 && root.local-wallpaper.width == 0;
     in property <int> deco-tap-revision;
     changed shader-ready => { Palette.scene-ready = self.shader-ready; }
     private property <image> local-wallpaper: Prof.wallpaper-image;
     changed local-wallpaper => { Palette.wallpaper = self.local-wallpaper; }
-    Timer { interval: 50ms; running: root.shader-ready && !Palette.sphere && root.wave-moving; triggered => { if root.shader-ready && !Palette.sphere && root.wave-moving { root.redraw-background(); } } }
+    Timer { interval: (1000 / Prof.animation-fps)*1ms; running: root.shader-ready && !Palette.sphere && root.wave-moving; triggered => { if root.shader-ready && !Palette.sphere && root.wave-moving { root.redraw-background(); } } }
 
     in-out property <int> expressive-theme: 0;
     callback theme-changed(int);
@@ -211,7 +212,7 @@ export component App inherits EdgeSwipeGuard {
     function open-settings() {
         if !root.logged-in || !root.shell-interactive { return; }
         root.appearance-open = false;
-        Prof.settings-from-profile = false;
+        Prof.settings-from-profile = false; Prof.profile-from-settings = false;
         Prof.screen = 2;
     }
     function account() {
@@ -248,7 +249,7 @@ export component App inherits EdgeSwipeGuard {
     property <bool> wide-wave: root.width >= 540px && root.width > root.height;
     // Лёжа на планшете заголовок волны в левой колонке, и пятно встаёт над ним, а не посреди экрана.
     // Пятно движется только на экране волны: под страницами и плеером его не видно.
-    out property <bool> wave-moving: root.logged-in && !root.auth-open && root.foreground-active && Palette.motion && ArtworkMeter.orb-mode
+    out property <bool> wave-moving: root.logged-in && !root.auth-open && root.foreground-active && Palette.motion && root.theme-background
         && Prof.screen == 0 && !root.appearance-open
         && !player.dragging && !player.options-open && !player.lyrics-full && !player.queue-open && !Pages.viewer-open
         && !menu.open && !timer.open && !devices.open && !quality.open && !Prof.logout-open && !Prof.about-open && !Pages.menu-open && !Pages.sort-open && !Pages.about-open && !Pages.artists-open && !Pages.pick-open;
@@ -313,7 +314,7 @@ export component App inherits EdgeSwipeGuard {
     property <bool> orb-shell-visible: root.logged-in && !root.auth-open && !Pages.viewer-open;
     property <bool> orb-wave-page: root.station-open || (!Pages.shown && root.home-screen=="home" && root.home-category<0);
     property <bool> orb-live: root.wave-moving && root.orb-shell-visible;
-    if !Palette.sphere && !root.shader-ready: OrbBackdrop {
+    if root.theme-background && !Palette.sphere && !root.shader-ready: OrbBackdrop {
         x:0px; y:0px; width:root.width; height:root.height;
         visible:root.orb-shell-visible;
         center-x:root.width/2; center-y:root.height/2;
@@ -335,10 +336,11 @@ export component App inherits EdgeSwipeGuard {
         x:0px; y:0px; width:root.width; height:root.height;
         background:@linear-gradient(180deg,Palette.surface.with-alpha(0.52),Palette.surface.with-alpha(0.32),Palette.surface.with-alpha(0.78));
     }
-    if Palette.sphere && root.logged-in: DecoSphere {
+    if root.theme-background && Palette.sphere && root.logged-in: DecoSphere {
         width: root.width; height: root.height;
         active: root.foreground-active && root.orb-shell-visible;
         moving: root.wave-moving;
+        fps: Prof.animation-fps;
         sound-level: ArtworkMeter.level;
         tap-revision: root.deco-tap-revision;
     }
@@ -551,7 +553,7 @@ export component App inherits EdgeSwipeGuard {
         open-settings => { root.open-settings(); }
     }
 
-    if root.logged-in && Prof.screen > 0: ProfileScreens {
+    if root.logged-in && Prof.screen > 0 && !Prof.about-open: ProfileScreens {
         visible: root.shell-reveal && !root.appearance-open;
         x: root.rail-width;
         width: root.width - self.x;
@@ -864,6 +866,10 @@ export component App inherits EdgeSwipeGuard {
         width: 0;
         height: 0;
         key-pressed(e) => {
+            if Prof.pc && root.logged-in && Now.has-track && e.modifiers.control && !e.repeat {
+                if e.text == Key.RightArrow { Now.next(); return accept; }
+                if e.text == Key.LeftArrow { Now.prev(); return accept; }
+            }
             if e.text != Key.Back && e.text != Key.Escape { return reject; }
             root.handle-back();
             accept

@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-    System::LibraryLoader::GetModuleHandleW,
+    System::{LibraryLoader::GetModuleHandleW,SystemServices::{APPCOMMAND_MEDIA_NEXTTRACK,APPCOMMAND_MEDIA_PREVIOUSTRACK,APPCOMMAND_MEDIA_PLAY_PAUSE}},
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 
@@ -87,6 +87,24 @@ unsafe fn menu(hwnd: HWND) {
 unsafe extern "system" fn events(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM,
                                id: usize, taskbar: usize) -> LRESULT {
     match msg {
+        WM_APPCOMMAND => {
+            let cmd = ((lp as usize >> 16) & 0x0fff) as u32;
+            if matches!(cmd, APPCOMMAND_MEDIA_NEXTTRACK | APPCOMMAND_MEDIA_PREVIOUSTRACK | APPCOMMAND_MEDIA_PLAY_PAUSE) {
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = crate::UI.get().and_then(|w| w.upgrade()) {
+                        let now = app.global::<crate::Now>();
+                        if app.get_logged_in() {
+                            match cmd {
+                                APPCOMMAND_MEDIA_NEXTTRACK => now.invoke_next(),
+                                APPCOMMAND_MEDIA_PREVIOUSTRACK => now.invoke_prev(),
+                                _ => now.invoke_play_pause(),
+                            }
+                        }
+                    }
+                });
+                return 1;
+            }
+        }
         WM_SIZE if wp == SIZE_MINIMIZED as usize => {
             // Complete the native minimize transition before hiding the window.
             PostMessageW(hwnd, MINIMIZED, 0, 0);

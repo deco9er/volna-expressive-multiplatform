@@ -1,8 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! Яндекс Музыка RS для Android: окно, системные вызовы и фон «Моей волны» поверх `yamusic-core`.
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 mod storage;
-#[cfg(windows)]
+#[cfg(not(target_os = "android"))]
 #[path = "../../windows/storage.rs"]
 mod storage;
 
@@ -14,7 +14,7 @@ mod art_meter;
 mod particle_orb;
 mod download;
 mod home;
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 mod media;
 mod mood;
 mod now;
@@ -22,13 +22,16 @@ mod local_identity;
 mod pages;
 mod profile;
 mod screen_policy;
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 mod sys;
 #[cfg(windows)]
 #[path = "../../windows/tray.rs"]
 mod tray;
 #[cfg(windows)]
 #[path = "../../windows/sys.rs"]
+mod sys;
+#[cfg(target_os = "linux")]
+#[path = "../../linux/sys.rs"]
 mod sys;
 mod wave_gl;
 
@@ -89,14 +92,14 @@ struct SleepTimer {
     after_track: Option<String>,
 }
 
-#[cfg(windows)]
+#[cfg(not(target_os = "android"))]
 fn main() -> Result<(), slint::PlatformError> {
     sys::init();
     update_awake_foreground(true);
     run()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     // Slint ставит платформу раз на процесс: второе окно в живом процессе останется чёрным.
@@ -127,7 +130,7 @@ fn android_main(app: slint::android::AndroidApp) {
 
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 fn bind_deco_press(ui:&App) {
     let weak=ui.as_weak();
     i_slint_backend_android_activity::set_press_observer(move|_x,_y| {
@@ -154,11 +157,11 @@ fn update_awake_foreground(active: bool) {
 /// Refresh Android 12+ dynamic color roles on startup and activity resume.
 /// Older versions and failed resource lookups use the Slint MD3 fallbacks.
 fn refresh_monet_colors(ui: &App) {
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     if let Some(colors) = sys::monet_palette(false) {
         ui.set_monet_dark_colors(ModelRc::from(Rc::new(VecModel::from(colors.to_vec()))));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     if let Some(colors) = sys::monet_palette(true) {
         ui.set_monet_light_colors(ModelRc::from(Rc::new(VecModel::from(colors.to_vec()))));
     }
@@ -174,7 +177,7 @@ fn update_awake_playback(playing: bool) {
 
 /// Приложение скрыто или системе не хватает памяти: обложки скачаются заново, когда понадобятся,
 /// а освобождённое аллокатор сразу отдаёт системе.
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 fn on_lifecycle(event: &slint::android::android_activity::PollEvent<'_>) {
     use slint::android::android_activity::{MainEvent, PollEvent};
     match event {
@@ -199,12 +202,12 @@ fn run() -> Result<(), slint::PlatformError> {
     art_meter::bind(ui.global::<ArtworkMeter>());
     particle_orb::bind(ui.global::<OrbPainter>());
     let _ = UI.set(ui.as_weak());
-    #[cfg(windows)]
+    #[cfg(not(target_os = "android"))]
     {
         ui.global::<Prof>().set_pc(true);
         ui.window().set_size(slint::LogicalSize::new(1040., 720.));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     {
     bind_deco_press(&ui);
     let back_ui = ui.as_weak();
@@ -220,7 +223,7 @@ fn run() -> Result<(), slint::PlatformError> {
     ui.set_expressive_theme(match storage::get_theme() {
         id @ (7 | 11..=14) => id,
         10 => 7,
-        9 => 13,
+        9 => 9,
         _ => 14,
     });
     ui.on_particle_background_changed(|enabled| {
@@ -234,7 +237,7 @@ fn run() -> Result<(), slint::PlatformError> {
         }
     });
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     if let Some(top) = sys::status_bar_height() {
         ui.global::<T>().set_top(top);
     }
@@ -247,7 +250,7 @@ fn run() -> Result<(), slint::PlatformError> {
 
     let weak = ui.as_weak();
     let player = Player::spawn(std::sync::Arc::new(move || {
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
         media::changed();
         let weak = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
@@ -273,9 +276,9 @@ fn run() -> Result<(), slint::PlatformError> {
             if save { storage::set_volume(v); }
         });
     }
-    #[cfg(windows)]
+    #[cfg(not(target_os = "android"))]
     let shutdown = player.clone();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     media::start(player.clone());
     profile::bind(&ui, &player);
     {
@@ -389,7 +392,7 @@ fn run() -> Result<(), slint::PlatformError> {
         }
     };
     ui.on_refresh(refresh.clone());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     ui.on_light_bars_changed(sys::set_light_bars);
     let timer = slint::Timer::default();
     // Events update metadata. Between them only sample the playback clock.
@@ -421,7 +424,7 @@ fn run() -> Result<(), slint::PlatformError> {
         tray::schedule(ui.as_weak(), 20);
     }
     let result = ui.run();
-    #[cfg(windows)]
+    #[cfg(not(target_os = "android"))]
     shutdown.leave();
     result
 }
@@ -443,12 +446,12 @@ fn logged_in(ui: &App, token: &str, player: &Player) {
     });
     profile::start(ui, api);
     ui.set_logged_in(true);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     media::set_authorized(true);
 }
 
 fn logout(ui: &App, player: &Player) {
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     media::set_authorized(false);
     AUTH_GENERATION.fetch_add(1, Ordering::SeqCst);
     PLUS_WARNED.store(false, Ordering::Relaxed);
@@ -499,7 +502,7 @@ fn start_login(ui: &App, player: Player) {
     reset_login_ui(ui, "Получаем код…");
     ui.set_login_loading(true);
     let weak = ui.as_weak();
-    let hostname = Some(if cfg!(windows) { "Windows" } else { "Android" });
+    let hostname = Some(std::env::consts::OS);
     std::thread::spawn(move || {
         let alive = move || AUTH_GENERATION.load(Ordering::SeqCst) == generation;
         let show = |hint: String, loading: bool| {
@@ -629,6 +632,17 @@ fn commit_seek_fraction(ui: &App, player: &Player, fraction: f32, revision: &str
 /// Кнопки плеера, шторок и плашки волны.
 fn bind_player(ui: &App, player: &Player, sleep: &Rc<RefCell<SleepTimer>>) {
     let now = ui.global::<Now>();
+    let weak = ui.as_weak();
+    now.on_seek_lyric(move |index, revision| {
+        let Some(ui) = weak.upgrade() else { return };
+        let now = ui.global::<Now>();
+        let duration = now.get_duration_ms() as f32 / 1000.0;
+        if duration > 0.0 && index >= 0 {
+            if let Some(position) = now::lyric_position(index as usize) {
+                now.invoke_seek_current((position / duration).clamp(0.0, 1.0), revision);
+            }
+        }
+    });
     let p = player.clone();
     now.on_play_pause(move || p.send(Cmd::PlayPause));
     let p = player.clone();
@@ -976,7 +990,7 @@ fn install_wave(ui: &App, fragment: String, wave: Rc<RefCell<Option<wave_gl::Wav
         }
         slint::RenderingState::BeforeRendering => {
             let Some(ui) = weak.upgrade() else { return };
-            if !ui.get_logged_in() || ui.get_sphere_theme(){return;}
+            if !ui.get_logged_in() || !ui.get_theme_background() || ui.get_sphere_theme(){return;}
             if let Some(w) = wave.borrow_mut().as_mut() {
                 let size = ui.window().size();
                 let motion = if ui.get_wave_moving() { wave_gl::Motion::Moving } else { wave_gl::Motion::Still };

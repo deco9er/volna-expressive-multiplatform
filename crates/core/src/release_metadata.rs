@@ -11,8 +11,8 @@ pub enum Platform { ArchX64, LinuxX64, WindowsX64, AndroidArm64, AndroidX64, Uns
 impl Platform {
     fn names(self) -> &'static [&'static str] {
         match self {
-            Self::ArchX64 => &["volna-expressive-linux-x86_64.pkg.tar.zst", "volna-expressive-linux-x86_64.tar.gz"],
-            Self::LinuxX64 => &["volna-expressive-linux-x86_64.tar.gz"],
+            Self::ArchX64 => &["Volna-Expensive-linux-x86_64.tar.gz", "volna-expressive-linux-x86_64.pkg.tar.zst", "volna-expressive-linux-x86_64.tar.gz"],
+            Self::LinuxX64 => &["Volna-Expensive-linux-x86_64.tar.gz", "volna-expressive-linux-x86_64.tar.gz"],
             Self::WindowsX64 => &["Volna-Expensive.exe"],
             Self::AndroidArm64 => &["Volna-Expensive.apk"],
             Self::AndroidX64 => &["Volna-Expensive-x86_64.apk"],

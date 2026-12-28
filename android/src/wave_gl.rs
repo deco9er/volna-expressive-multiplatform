@@ -240,9 +240,9 @@ unsafe fn program(gl: &glow::Context, vertex: &str, fragment: &str) -> Result<gl
     let mut shaders = Vec::new();
     for (kind, src) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
         let s = gl.create_shader(kind)?;
-        #[cfg(windows)]
+        #[cfg(not(target_os = "android"))]
         let desktop;
-        #[cfg(windows)]
+        #[cfg(not(target_os = "android"))]
         let src = if !gl.version().is_embedded {
             desktop = src.replace("#version 300 es", "#version 330 core").replace("precision mediump float;", "").replace("precision highp float;", "");
             desktop.as_str()

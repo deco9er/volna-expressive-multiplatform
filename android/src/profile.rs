@@ -2,7 +2,8 @@
 
 use crate::{sys, App, Prof};
 #[cfg_attr(windows, path = "../../windows/wallpaper.rs")]
-#[cfg_attr(not(windows), path = "wallpaper.rs")]
+#[cfg_attr(target_os = "android", path = "wallpaper.rs")]
+#[cfg_attr(target_os = "linux", path = "../../linux/wallpaper.rs")]
 mod wallpaper;
 #[cfg(windows)]
 #[path = "../../windows/upgrade.rs"]
@@ -94,7 +95,12 @@ fn download_or_install_update(ui:&App) {
     let p=ui.global::<Prof>();
     if p.get_update_busy() {return;}
     let Some(release) = VOLNA_RELEASE.with(|r|r.borrow().clone()) else{return;};
+    #[cfg(target_os = "linux")]
+    { sys::open_url(&release.page); return; }
+    #[cfg(not(target_os = "linux"))]
     let Some(asset) = release.asset else{sys::open_url(&release.page);return;};
+    #[cfg(not(target_os = "linux"))]
+    {
     let ready=VOLNA_READY.with(|r|r.borrow().as_ref().filter(|r|r.matches(&release.version,&asset)).cloned());
     p.set_update_open(true);
     p.set_update_busy(true);
@@ -116,7 +122,7 @@ fn download_or_install_update(ui:&App) {
                 }
             });
         });
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
         std::thread::spawn(move||{
             let abi=if cfg!(target_arch="aarch64"){"arm64-v8a"}else{"x86_64"};
             // Only continue a user-initiated download while the app is visible.
@@ -180,6 +186,7 @@ fn download_or_install_update(ui:&App) {
         });
     }
 }
+}
 fn start_updates(ui: &App) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -208,6 +215,7 @@ pub fn bind(ui: &App, player: &Player) {
     p.set_kids(!c.allow_explicit);
     p.set_to_end(c.add_to_end);
     p.set_wave_motion(c.android_motion);
+    p.set_animation_fps(c.animation_fps.filter(|fps| [15, 24, 30].contains(fps)).unwrap_or(30));
     p.set_cover_motion(c.android_cover_motion);
     p.set_background_response(c.android_background_response.min(100) as i32);
     p.set_crossfade(c.crossfade_secs > 0);
@@ -240,6 +248,7 @@ pub fn bind(ui: &App, player: &Player) {
         c.allow_explicit = allow;
         c.add_to_end = p.get_to_end();
         c.android_motion = p.get_wave_motion();
+        c.animation_fps = Some(p.get_animation_fps());
         c.android_cover_motion = p.get_cover_motion();
         c.android_background_response = p.get_background_response().clamp(0,100) as u8;
         let crossfade = if p.get_crossfade() { c.crossfade_len() } else { 0 };

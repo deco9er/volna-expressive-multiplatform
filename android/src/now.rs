@@ -512,3 +512,7 @@ fn tracks_word(n: u64) -> String {
     };
     format!("{} {w}", group_digits(n))
 }
+
+pub fn lyric_position(index: usize) -> Option<f32> {
+    with(|state| state.synced.get(index).map(|line| line.from as f32)).flatten()
+}

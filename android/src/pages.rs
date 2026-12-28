@@ -340,7 +340,9 @@ pub fn start(ui: &App, api: Arc<Api>, player: Player) {
         track(b, first + i as usize)
     });
     p.on_appeared(|b| {
-        with(|s| s.load_part(b as usize));
+        let _ = slint::invoke_from_event_loop(move || {
+            with(|s| s.load_part(b as usize));
+        });
     });
     p.on_more(|b| more(part(b).0));
     p.on_chip(|b, i| chip(part(b).0, i as usize));
@@ -1556,17 +1558,8 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
         }
         Key::Collection => collection(api, uid)?,
         Key::Search => {
-            let sug = api.get_raw("/search/suggestions/q2v").unwrap_or_default();
-            let suggest: Vec<LCard> = sug
-                .get("items")
-                .and_then(|i| i.as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|x| x.get("query")?.as_str())
-                .map(|q| LCard { title: q.into(), target: format!("query:{q}"), ..Default::default() })
-                .collect();
             let (_, tabs) = skeleton(api, "Search")?;
-            let mut d = PageData::new("", vec![Block::cards(SUGGEST, "", suggest)]);
+            let mut d = PageData::new("", vec![]);
             let titles: Vec<(String, Vec<LCard>)> = tabs.iter().map(|t| (t.0.clone(), Vec::new())).collect();
             d.head.push(Block { tabs: titles, ..Block::new(CHIPS, "") });
             d.tabs = tabs.iter().map(|(t, defs)| (t.clone(), load_blocks(api, defs))).collect();
@@ -1860,14 +1853,14 @@ fn collection(api: &Api, uid: &str) -> Result<PageData, String> {
         LCard {
             title: "Плейлисты".into(),
             subtitle: first_names(pls.iter().map(|p| p.title.clone()).collect()),
-            covers: pls.first().and_then(|p| p.covers.first().cloned()).into_iter().collect(),
+            covers: pls.iter().flat_map(|p| p.covers.iter()).filter(|u| !u.is_empty()).take(1).cloned().collect(),
             target: "playlists".into(),
             ..Default::default()
         },
         LCard {
             title: "Альбомы".into(),
             subtitle: first_names(als.iter().map(|a| a.title.clone()).collect()),
-            covers: als.first().and_then(|a| a.cover.clone()).into_iter().collect(),
+            covers: als.iter().filter_map(|a| a.cover.as_ref()).filter(|u| !u.is_empty()).take(1).cloned().collect(),
             target: "albums".into(),
             ..Default::default()
         },

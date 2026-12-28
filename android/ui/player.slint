@@ -102,7 +102,11 @@ component LyricsLines inherits Rectangle {
         height: self.preferred-height;
         alignment: start;
         spacing: root.gap;
-        for line[i] in Now.lyrics: Text {
+        for line[i] in Now.lyrics: lyric-row := Text {
+            accessible-role: button;
+            accessible-label: line;
+            accessible-action-default => { Now.seek-lyric(i, Now.track-revision); }
+            TouchArea { clicked => { Now.seek-lyric(i, Now.track-revision); } }
             property <bool> active: i == Now.lyric;
             text: line;
             wrap: word-wrap;
@@ -242,7 +246,7 @@ export component Player inherits Rectangle {
     out property <bool> at-top: flick.content-y >= -2px && !root.lyrics-full && !root.queue-open && !root.options-open;
     out property <length> dismiss-bottom: max(root.header-y + 48px,root.controls-y + flick.content-y);
     out property <length> track-swipe-top:root.header-y + 48px;
-    out property <bool> track-swipe-enabled: !root.lyrics-full && !root.queue-open && !root.options-open && (!Now.lyrics-mode || !Now.has-lyrics);
+    out property <bool> track-swipe-enabled: !root.queue-open && !root.options-open;
     callback open-menu();
     callback open-pick();
     callback open-timer();
@@ -289,7 +293,7 @@ export component Player inherits Rectangle {
     }
     visible: self.y < root.height - 1px;
     private property <float> backdrop-mix:clamp(root.y / max(1px,root.height * 0.25),0,1);
-    background: Palette.surface.with-alpha(root.backdrop-mix);
+    background: Palette.surface.with-alpha(root.y > 1px ? 1 : root.backdrop-mix);
     if Palette.wallpaper.width > 0 && (root.dragging || root.y > 1px): Image {
         width:root.width; height:root.height; image-fit:cover; source:Palette.wallpaper; opacity:0.60 * root.backdrop-mix;
     }

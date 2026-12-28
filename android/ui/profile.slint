@@ -26,6 +26,8 @@ export global Prof {
     callback reset-wallpaper();
     in-out property <bool> appearance-open;
     in-out property <bool> settings-from-profile;
+    in-out property <bool> profile-from-settings;
+    in-out property <int> animation-fps: 30;
     in-out property <bool> kids;
     in-out property <bool> less-ai;
     in-out property <bool> to-end;
@@ -62,7 +64,8 @@ export global Prof {
             root.screen = root.settings-from-profile ? 1 : 0;
             root.settings-from-profile = false;
         } else {
-            root.screen = 0;
+            root.screen = root.profile-from-settings ? 2 : 0;
+            root.profile-from-settings = false;
         }
     }
 }
@@ -245,7 +248,7 @@ component ProfilePage inherits Screen {
             if Prof.login != "": Text { x: 77px; y: 49px; width: parent.width - 79px; height: 20px; text: Prof.login; color: Palette.muted; font-size: 14px; overflow: elide; }
         }
         Section { text: "Приложение"; }
-        SetRow { icons: root.icons; title: "Настройки"; text: "Оформление, звук и рекомендации"; clicked => { Prof.settings-from-profile = true; Prof.screen = 2; } }
+        SetRow { icons: root.icons; title: "Настройки"; text: "Оформление, звук и рекомендации"; clicked => { Prof.settings-from-profile = !Prof.profile-from-settings; Prof.profile-from-settings = false; Prof.screen = 2; } }
         SetRow { icons: root.icons; title: "Написать в поддержку"; kind: 2; clicked => { Prof.link("support"); } }
         Section { text: "Аккаунт"; }
         SetRow { icons: root.icons; title: "Изменить портрет и имя"; kind: 2; clicked => { Prof.link("account"); } }
@@ -268,10 +271,11 @@ component SettingsPage inherits Screen {
         theme-grid := Rectangle {
             property <int> columns: self.width < 280px ? 1 : 2;
             property <length> cell-height: 48px;
-            height: (self.columns == 2 ? 2 : 4)*self.cell-height;
+            height: (self.columns == 2 ? 3 : 5)*self.cell-height;
             for item[i] in [
                 {id:14,name:"MD3 · Тёмная",swatch:#d0bcff},{id:7,name:"MD3 · Светлая",swatch:#73538d},
-                {id:11,name:"Monet · Тёмная",swatch:Palette.monet-dark[3]},{id:12,name:"Monet · Светлая",swatch:Palette.monet-light[3]}
+                {id:11,name:"Monet · Тёмная",swatch:Palette.monet-dark[3]},{id:12,name:"Monet · Светлая",swatch:Palette.monet-light[3]},
+                {id:9,name:"Чёрная",swatch:#111112}
             ]: Rectangle {
                 x: mod(i,theme-grid.columns)*(theme-grid.width + 6px)/theme-grid.columns;
                 y: floor(i/theme-grid.columns)*theme-grid.cell-height;
@@ -294,9 +298,13 @@ component SettingsPage inherits Screen {
             Action { caption:"deco9er, выбор редакции"; selectable:true; selected:Palette.deco; activated => { root.choose-theme(13); } }
         }
         SetRow {
-            icons: root.icons; title: "Живой фон"; kind: 1; on: ArtworkMeter.orb-mode;
-            text: !ArtworkMeter.orb-mode ? "Фон неподвижен" : !Prof.wave-motion ? "Включены фоны, анимации выключены" : Palette.sphere ? "Активная векторная сфера · без размытия" : Palette.scene-ready ? "Активный фон · графический шейдер" : "Активный фон · запасной режим";
+            icons: root.icons; title: "Глобус на фоне"; kind: 1; on: ArtworkMeter.orb-mode;
             clicked => { ArtworkMeter.orb-mode = !ArtworkMeter.orb-mode; }
+        }
+        SetRow {
+            icons: root.icons; title: "Частота анимации фона"; kind: 2;
+            text: Prof.animation-fps + " кадр/с · нажмите для смены";
+            clicked => { Prof.animation-fps = Prof.animation-fps == 30 ? 15 : Prof.animation-fps == 15 ? 24 : 30; Prof.changed(); }
         }
         Rectangle {
             height: 74px;
@@ -415,7 +423,11 @@ component SettingsPage inherits Screen {
             }
         }
         Section { text: "Аккаунт"; }
-        SetRow { icons: root.icons; title: "Профиль"; text: Prof.name; clicked => { Prof.screen = 1; } }
+        SetRow { icons: root.icons; title: "Профиль"; text: Prof.name; clicked => {
+            Prof.profile-from-settings = !Prof.settings-from-profile;
+            Prof.settings-from-profile = false;
+            Prof.screen = 1;
+        } }
         SetRow { icons: root.icons; title: "Выйти из аккаунта"; clicked => { Prof.logout-open = true; } }
         Section { text: "Обновления Волны"; }
         SetRow {

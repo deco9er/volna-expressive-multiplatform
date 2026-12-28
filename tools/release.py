@@ -57,6 +57,7 @@ def main():
     parser=argparse.ArgumentParser()
     for arg in ["exe","apk","output"]: parser.add_argument(arg,type=Path)
     parser.add_argument("--publish",action="store_true")
+    parser.add_argument("--linux",type=Path)
     a=parser.parse_args()
     require(not git("status","--porcelain"),"Working tree is not clean")
     commit=git("rev-parse","HEAD")
@@ -94,6 +95,20 @@ def main():
     body=notes+"\n\n<!-- windows-rsa-sha256:"+base64.b64encode(sig).decode()+" -->"
     (a.output/"release.md").write_text(body,encoding="utf-8")
     print("Release prepared",version,commit)
-    if a.publish: publish("v"+version,commit,body,(exe,apk,src))
+    files=[exe,apk,src]
+    if a.linux:
+        import tarfile
+        with tarfile.open(a.linux) as archive:
+            binary=archive.extractfile("volna-expensive")
+            require(binary and binary.read(20).startswith(b"\x7fELF\x02\x01"),"Wrong Linux binary")
+        linux=a.output/"Volna-Expensive-linux-x86_64.tar.gz"
+        shutil.copyfile(a.linux,linux)
+        files.append(linux)
+    checksums=a.output/"SHA256SUMS"
+    checksums.write_bytes("".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files).encode())
+    signed=a.output/"SHA256SUMS.sig"
+    signed.write_bytes(key.sign(checksums.read_bytes(),padding.PKCS1v15(),hashes.SHA256()))
+    key.public_key().verify(signed.read_bytes(),checksums.read_bytes(),padding.PKCS1v15(),hashes.SHA256())
+    if a.publish: publish("v"+version,commit,body,(*files,checksums,signed))
 
 if __name__=="__main__": main()

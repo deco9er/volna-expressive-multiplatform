@@ -1,0 +1,35 @@
+name: Linux x64 build
+on:
+  push:
+    branches: [main]
+    paths:
+      - linux/**
+      - android/src/**
+      - android/ui/**
+      - crates/**
+      - ui/**
+      - vendor/**
+      - .github/workflows/linux.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.95.0 --profile minimal
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libxkbcommon-dev libx11-dev libwayland-dev xvfb
+      - run: cargo +1.95.0 build --manifest-path linux/Cargo.toml --locked --profile fast
+      - name: Smoke test
+        run: |
+          set +e
+          timeout 8s xvfb-run -a env SLINT_BACKEND=winit-software XDG_CONFIG_HOME="$(mktemp -d)" linux/target/fast/volna-expensive
+          test "$?" -eq 124
+      - run: tar -C linux/target/fast -czf Volna-Expensive-linux-x86_64.tar.gz volna-expensive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volna-linux-x86_64
+          path: Volna-Expensive-linux-x86_64.tar.gz
