@@ -1,5 +1,5 @@
 # Run from the repository root in PowerShell 7. A normal run builds only.
-param([switch]$Publish)
+param([switch]$Publish, [string]$LinuxArchive)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $root
@@ -18,6 +18,7 @@ try {
     & "$root/android/build.ps1" -Abi arm64-v8a -Fast -OutputDirectory $stage
     if ($LASTEXITCODE) {throw 'Android build failed'}
     $argsRelease = @("$root/tools/release.py","$pc/fast/Volna.exe","$stage/yamusic-rs-arm64-v8a.apk",$out)
+    if ($LinuxArchive) { $argsRelease += @('--linux', (Resolve-Path $LinuxArchive).Path) }
     if ($Publish) { $argsRelease += '--publish' }
     python @argsRelease
     if ($LASTEXITCODE) {throw 'Release failed'}

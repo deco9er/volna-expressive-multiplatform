@@ -1,6 +1,6 @@
 # Волна Expensive
 
-«Волна Expensive» — форк неофициального клиента Яндекс Музыки [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) для Android ARM64 и Windows x64. Приложение написано на Rust и Slint.
+«Волна Expensive» — форк неофициального клиента Яндекс Музыки [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) для Android ARM64, Windows x64 и Linux x64. Приложение написано на Rust и Slint.
 
 Лицензия [GPL-3.0-only](LICENSE). См. также [авторов и лицензии компонентов](THIRD_PARTY_NOTICES.md).
 
@@ -22,7 +22,11 @@
 
 Владелец обновляет версии Android и Windows в Cargo.toml и Cargo.lock, AndroidManifest.xml (versionCode = major × 10000 + minor × 100 + patch) и добавляет releases/X.Y.Z.md с описанием. После коммита и отправки в main выполните из корня проекта в PowerShell 7 с Python 3.11+, пакетом cryptography и доступом к ключу подписи
 
-    ./tools/release.ps1 -Publish
+    ./tools/release.ps1 -Publish -LinuxArchive ../Volna-Expensive-linux-x86_64.tar.gz
+
+Linux-архив собирается на Ubuntu 24.04 в GitHub Actions. Используйте артефакт запуска, соответствующего версии релиза. Распакуйте архив и запустите `./volna-expensive`. Для воспроизведения нужен ALSA. Выбор обоев использует Zenity, копирование — wl-copy или xclip. Кнопка обновления открывает страницу релиза на Linux.
+
+В каждом выпуске файлами SHA256SUMS и SHA256SUMS.sig можно проверить подписанные контрольные суммы всех пакетов. Открытый сертификат находится в signing/android-public.crt.
 
 Без флага -Publish сценарий только собирает файлы в release-output. Каждый выпуск включает EXE, APK и ZIP из одного коммита. Скрипт проверяет версию APK и прежний сертификат. Для Windows он подписывает номер версии, имя и SHA-256 файла тем же ключом. Эта подпись проверяется приложением, она не является подписью Authenticode. Не удаляйте скрытую строку подписи при правке описания. GitHub получает готовые файлы в черновик, затем скрипт сверяет контрольные суммы и публикует выпуск. Закрытый ключ остаётся на компьютере владельца.
 
