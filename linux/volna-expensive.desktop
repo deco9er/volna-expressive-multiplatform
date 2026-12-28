@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Волна Expensive
+Exec=volna-expensive
+Icon=volna-expensive
+Categories=AudioVideo;Audio;Player;
+Terminal=false

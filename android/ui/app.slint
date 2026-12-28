@@ -146,6 +146,7 @@ component EdgeSwipeGuard inherits Window {
 
 export component App inherits EdgeSwipeGuard {
     title: "Волна Expensive";
+    icon: @image-url("../../icons/app.png");
     background: Palette.surface;
     animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
     default-font-family: Prof.pc ? "Segoe UI" : "YS Text";

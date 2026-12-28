@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - linux/**
+      - icons/**
       - android/src/**
       - android/ui/**
       - crates/**
@@ -32,7 +33,10 @@ jobs:
           set +e
           timeout 8s xvfb-run -a env SLINT_BACKEND=winit-software XDG_CONFIG_HOME="$(mktemp -d)" linux/target/fast/volna-expensive
           test "$?" -eq 124
-      - run: tar -C linux/target/fast -czf Volna-Expensive-linux-x86_64.tar.gz volna-expensive
+      - run: |
+          install -Dm644 icons/app.png linux/target/fast/volna-expensive.png
+          install -Dm644 linux/volna-expensive.desktop linux/target/fast/volna-expensive.desktop
+          tar -C linux/target/fast -czf Volna-Expensive-linux-x86_64.tar.gz volna-expensive volna-expensive.png volna-expensive.desktop
       - uses: actions/upload-artifact@v4
         with:
           name: volna-linux-x86_64
