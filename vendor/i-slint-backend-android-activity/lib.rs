@@ -146,7 +146,9 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
             .and_then(|ctx| ctx.upgrade())
             .expect("the event loop runs inside the context that owns this platform");
         let vsync = vsync::VsyncDriver::new(self.app.create_waker());
+        let mut last_frame = None::<std::time::Instant>;
         loop {
+            let interval = i_slint_core::frame_rate::interval(None);
             let mut timeout = ctx.duration_until_next_timer_update();
             // While animating, the vsync thread wakes this loop at each display refresh
             // so rendering tracks the refresh rate instead of a fixed poll timeout.
@@ -155,13 +157,14 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
             if animating && !vsync.is_driving() {
                 // The vsync thread is not driving frames (still starting, or unavailable);
                 // fall back to a periodic wakeup so animations still advance.
-                let frame_duration = Duration::from_millis(10);
+                let frame_duration = interval;
                 timeout = Some(timeout.map_or(frame_duration, |x| x.min(frame_duration)));
             }
             // `request_redraw()` only raises the flag, so a request issued outside the
             // poll would otherwise wait here for an unrelated wakeup.
             if self.window.pending_redraw.get() {
-                timeout = Some(Duration::ZERO);
+                let wait = last_frame.map_or(Duration::ZERO, |last| interval.saturating_sub(last.elapsed()));
+                timeout = Some(timeout.map_or(wait, |next| next.min(wait)));
             }
             let mut r = Ok(ControlFlow::Continue(()));
             self.app.poll_events(timeout, |e| {
@@ -174,7 +177,9 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
             if r?.is_break() {
                 break;
             }
-            if self.window.pending_redraw.take() {
+            let frame_is_due = last_frame.is_none_or(|last| last.elapsed() >= interval);
+            if frame_is_due && self.window.pending_redraw.take() {
+                last_frame = Some(std::time::Instant::now());
                 self.window.do_render()?;
             }
         }

@@ -1,6 +1,6 @@
 [package]
 name = "volna-linux"
-version = "1.2.26"
+version = "1.2.27"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -14,6 +14,7 @@ name = "volna-expensive"
 path = "../android/src/lib.rs"
 
 [dependencies]
+i-slint-core = "=1.19.1"
 yamusic-core = { path = "../crates/core" }
 slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "unstable-fontique-012"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip"] }
@@ -28,6 +29,7 @@ glow = "0.16"
 slint-build = "~1.19"
 
 [patch.crates-io]
+i-slint-backend-winit = { path = "../vendor/i-slint-backend-winit" }
 i-slint-core = { path = "../vendor/i-slint-core" }
 i-slint-compiler = { path = "../vendor/i-slint-compiler" }
 

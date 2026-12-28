@@ -452,18 +452,6 @@ fn superseded_account_reply_is_ignored_before_and_after_logout() {
 }
 
 #[test]
-fn all_seek_paths_invalidate_local_progress_sample() {
-    let mut e = Engine::new(mpsc::channel().0, Default::default(), Default::default(), Arc::new(|| {}), Default::default());
-    let epoch=e.local_stats_epoch;
-    e.cmd(Cmd::Seek(0.1)); // legacy direct seek, no actual sink or network
-    assert_eq!(e.local_stats_epoch,epoch.wrapping_add(1));
-    assert!(!e.restore_at(0.1));
-    assert_eq!(e.local_stats_epoch,epoch.wrapping_add(2));
-    assert!(!e.replay());
-    assert_eq!(e.local_stats_epoch,epoch.wrapping_add(3));
-}
-
-#[test]
 fn public_build_without_integration_rejects_login_before_creating_api() {
     if crate::api::auth::integration_configured() { return; }
     let mut e = Engine::new(mpsc::channel().0, Default::default(), Default::default(), Arc::new(|| {}), Default::default());

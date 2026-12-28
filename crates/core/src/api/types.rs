@@ -692,8 +692,10 @@ pub(crate) fn parse_artist(v: &Value) -> Option<Artist> {
         name: v.get("name")?.as_str()?.to_string(),
         cover: v
             .pointer("/cover/uri")
-            .or_else(|| v.get("ogImage"))
-            .and_then(|u| u.as_str())
+            .and_then(Value::as_str)
+            .filter(|uri| !uri.is_empty())
+            .or_else(|| v.get("coverUri").and_then(Value::as_str).filter(|uri| !uri.is_empty()))
+            .or_else(|| v.get("ogImage").and_then(Value::as_str).filter(|uri| !uri.is_empty()))
             .map(String::from),
         color: hex_color(v.pointer("/derivedColors/average")),
         tracks: v.pointer("/counts/tracks").and_then(|n| n.as_u64()).unwrap_or(0),

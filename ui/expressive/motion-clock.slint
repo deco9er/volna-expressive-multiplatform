@@ -11,7 +11,7 @@ export component MotionClock inherits Rectangle {
     init => { root.reset(); }
     changed active => { if root.active { root.reset(); } }
     Timer {
-        interval: max(32ms,root.frame-interval);
+        interval: max(4ms,root.frame-interval);
         running: root.active;
         triggered => {
             // A timer callback may already be queued when playback stops.

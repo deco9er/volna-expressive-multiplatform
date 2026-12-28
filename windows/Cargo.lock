@@ -1967,8 +1967,6 @@ dependencies = [
 [[package]]
 name = "i-slint-backend-winit"
 version = "1.19.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d170c0918bd38f3afd3dcced2056f8741b8652867ab2554d58a47ad870eab09"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -5588,11 +5586,12 @@ dependencies = [
 
 [[package]]
 name = "volna-windows"
-version = "1.2.26"
+version = "1.2.27"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "glow 0.16.0",
+ "i-slint-core",
  "image",
  "miniz_oxide 0.8.9",
  "raw-window-handle",

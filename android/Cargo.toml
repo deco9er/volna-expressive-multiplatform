@@ -1,6 +1,6 @@
 [package]
 name = "yamusic-rs-android"
-version = "1.2.26"
+version = "1.2.27"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -16,6 +16,7 @@ name = "yamusic"
 crate-type = ["cdylib"]
 
 [dependencies]
+i-slint-core = "=1.19.1"
 yamusic-core = { path = "../crates/core" }
 # На Android Slint рисует только через Skia на OpenGL, как и в десктопе с YML_RENDERER=skia-opengl.
 i-slint-backend-android-activity = { path = "../vendor/i-slint-backend-android-activity", features = ["native-activity", "aa-06"] }

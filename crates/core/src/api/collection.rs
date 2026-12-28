@@ -146,8 +146,8 @@ impl Api {
         let mut out = Vec::new();
         for page in 0..10 {
             let v = self.get_raw(&format!("/users/{uid}/likes/artists/page?page={page}&pageSize=100"))?;
-            let batch: Vec<Artist> = v.get("artists").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(parse_artist).collect()).unwrap_or_default();
-            let n = batch.len();
+            let batch: Vec<Artist> = v.get("artists").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|entry| parse_artist(entry.get("artist").unwrap_or(entry))).collect()).unwrap_or_default();
+            let n = v.get("artists").and_then(Value::as_array).map_or(0, Vec::len);
             out.extend(batch);
             if n < 100 {
                 break;

@@ -174,7 +174,7 @@ export component App inherits EdgeSwipeGuard {
     changed shader-ready => { Palette.scene-ready = self.shader-ready; }
     private property <image> local-wallpaper: Prof.wallpaper-image;
     changed local-wallpaper => { Palette.wallpaper = self.local-wallpaper; }
-    Timer { interval: (1000 / Prof.animation-fps)*1ms; running: root.shader-ready && !Palette.sphere && root.wave-moving; triggered => { if root.shader-ready && !Palette.sphere && root.wave-moving { root.redraw-background(); } } }
+    Timer { interval: (1000 / Prof.frame-rate-limit)*1ms; running: root.shader-ready && !Palette.sphere && root.wave-moving; triggered => { if root.shader-ready && !Palette.sphere && root.wave-moving { root.redraw-background(); } } }
 
     in-out property <int> expressive-theme: 0;
     callback theme-changed(int);
@@ -340,7 +340,7 @@ export component App inherits EdgeSwipeGuard {
         width: root.width; height: root.height;
         active: root.foreground-active && root.orb-shell-visible;
         moving: root.wave-moving;
-        fps: Prof.animation-fps;
+        fps: Prof.frame-rate-limit;
         sound-level: ArtworkMeter.level;
         tap-revision: root.deco-tap-revision;
     }

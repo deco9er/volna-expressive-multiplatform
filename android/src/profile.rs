@@ -215,7 +215,9 @@ pub fn bind(ui: &App, player: &Player) {
     p.set_kids(!c.allow_explicit);
     p.set_to_end(c.add_to_end);
     p.set_wave_motion(c.android_motion);
-    p.set_animation_fps(c.animation_fps.filter(|fps| [15, 24, 30].contains(fps)).unwrap_or(30));
+    let fps = c.frame_rate_limit.unwrap_or(60).clamp(15, 240);
+    p.set_frame_rate_limit(fps);
+    i_slint_core::frame_rate::set_limit(fps as u32);
     p.set_cover_motion(c.android_cover_motion);
     p.set_background_response(c.android_background_response.min(100) as i32);
     p.set_crossfade(c.crossfade_secs > 0);
@@ -248,7 +250,9 @@ pub fn bind(ui: &App, player: &Player) {
         c.allow_explicit = allow;
         c.add_to_end = p.get_to_end();
         c.android_motion = p.get_wave_motion();
-        c.animation_fps = Some(p.get_animation_fps());
+        let fps = p.get_frame_rate_limit().clamp(15, 240);
+        c.frame_rate_limit = Some(fps);
+        i_slint_core::frame_rate::set_limit(fps as u32);
         c.android_cover_motion = p.get_cover_motion();
         c.android_background_response = p.get_background_response().clamp(0,100) as u8;
         let crossfade = if p.get_crossfade() { c.crossfade_len() } else { 0 };
@@ -357,6 +361,7 @@ pub fn bind(ui: &App, player: &Player) {
             "privacy" => "https://yandex.ru/legal/confidential/".into(),
             "recommendations" => "https://music.yandex.ru/legal/recommendations/ru/#music".into(),
             "components" => env!("CARGO_PKG_REPOSITORY").into(),
+            "all-releases" => yamusic_core::update::RELEASES.into(),
             "update" => VOLNA_RELEASE.with(|r| r.borrow().as_ref().map(|r|r.page.clone()))
                 .unwrap_or_else(|| yamusic_core::update::RELEASES.into()),
             _ => return,

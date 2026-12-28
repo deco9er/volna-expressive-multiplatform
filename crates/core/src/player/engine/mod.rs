@@ -87,7 +87,6 @@ pub(super) struct Engine {
     account_retry: Option<(Instant, u32)>,
     account_binding: Option<AccountBinding>,
     account_request: u64,
-    local_stats_epoch: u64,
     gen: u64,
     loaded: bool,
     paused: bool,
@@ -146,7 +145,6 @@ impl Engine {
             account_retry: None,
             account_binding: None,
             account_request: 0,
-            local_stats_epoch: 0,
             gen: 0,
             loaded: false,
             paused: true,
@@ -170,8 +168,7 @@ impl Engine {
             match rx.recv_timeout(self.ynison.timeout()) {
                 Ok(msg) => {
                     let leave = matches!(msg, Msg::Cmd(Cmd::Leave(_)));
-                    self.capture_local_stats();
-                    if leave { self.checkpoint(true); crate::local_stats::flush(); }
+                    if leave { self.checkpoint(true); }
                     self.handle(msg);
                     if leave {
                         break;
@@ -184,7 +181,6 @@ impl Engine {
             }
             self.tick();
         }
-        crate::local_stats::flush();
     }
 
     pub(super) fn sh(&self) -> std::sync::MutexGuard<'_, Shared> {
@@ -256,16 +252,9 @@ impl Engine {
         self.sh().source = src;
     }
 
-    fn capture_local_stats(&self) {
-        let ready = { let s = self.sh(); s.status == Status::Ready && s.account_request == self.account_request && s.uid == self.uid };
-        let active = ready && self.loaded && !self.paused && self.sink().is_some_and(|s| !s.is_paused() && !s.empty());
-        crate::local_stats::sample(if ready { &self.uid } else { "" }, self.q.current.as_ref(), self.gen, self.local_stats_epoch, self.pos(), active);
-    }
-
     /// Состояние движка → Shared для UI.
     pub(super) fn sync(&mut self) {
         self.checkpoint(false);
-        self.capture_local_stats();
         let playing = self.loaded && !self.paused && self.sink().map(|s| !s.is_paused()).unwrap_or(false);
         let pos = if self.loaded { self.pos() } else { 0.0 };
         let queue_changed = {
@@ -286,7 +275,6 @@ impl Engine {
     }
 
     fn tick(&mut self) {
-        self.capture_local_stats();
         #[cfg(windows)]
         self.check_output();
         self.check_broken();
@@ -371,7 +359,6 @@ impl Engine {
     }
 
     fn replay(&mut self) -> bool {
-        self.local_stats_epoch = self.local_stats_epoch.wrapping_add(1);
         let Some(buf) = self.current_buf.clone() else { return false };
         let length = buf.clone();
         let Ok(src) = Decoded::open_stream_with_length(buf.reader(), false, move || length.media_length()) else { return false };
@@ -569,7 +556,6 @@ impl Engine {
     }
 
     fn seek_to(&mut self, sec: f32) -> bool {
-        self.local_stats_epoch = self.local_stats_epoch.wrapping_add(1);
         if !self.loaded || !sec.is_finite() {
             return false;
         }

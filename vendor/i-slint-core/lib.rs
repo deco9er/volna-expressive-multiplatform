@@ -33,6 +33,9 @@ pub use std::thread_local;
 
 pub mod accessibility;
 pub mod animations;
+#[cfg(feature = "std")]
+pub mod frame_rate;
+
 pub mod api;
 pub mod builtin_functions;
 pub mod callbacks;

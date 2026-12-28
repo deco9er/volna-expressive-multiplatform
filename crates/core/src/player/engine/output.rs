@@ -239,7 +239,6 @@ impl Engine {
 
     pub(super) fn restore_at(&mut self, pos: f32) -> bool {
         // Opening/repositioning an output is a discontinuity, even when it fails.
-        self.local_stats_epoch = self.local_stats_epoch.wrapping_add(1);
         let Some(buf) = self.current_buf.clone() else { return false };
         let length = buf.clone();
         let Ok(src) = Decoded::open_stream_with_length(buf.reader(), false, move || length.media_length()) else { return false };

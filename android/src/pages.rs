@@ -74,9 +74,6 @@ enum Key {
     Playlist(String, String),
     Likes,
     LikedArtists,
-    LocalArtists,
-    LocalArtistsClear,
-    LocalArtistsConfirm,
     Dislikes,
     Playlists,
     Albums,
@@ -269,7 +266,6 @@ fn keep_parts(kind: i32) -> usize {
 
 struct St {
     session: u64,
-    local_rank_signature: Option<(String, Result<Vec<yamusic_core::local_stats::RankEntry>, ()>)>,
     ui: slint::Weak<App>,
     api: Arc<Api>,
     player: Player,
@@ -301,7 +297,6 @@ pub fn start(ui: &App, api: Arc<Api>, player: Player) {
     ST.with(|s| {
         *s.borrow_mut() = Some(St {
             session: search_flow::fresh_page_id(),
-            local_rank_signature: None,
             ui: ui.as_weak(),
             api,
             player,
@@ -458,11 +453,6 @@ fn back() {
 }
 
 impl St {
-    fn local_uid(&self) -> String {
-        let s = self.player.state();
-        if s.status == yamusic_core::player::Status::Ready && self.ui.upgrade().is_some_and(|ui| ui.get_logged_in()) { s.uid } else { String::new() }
-    }
-
     fn open(&mut self, key: Key) {
         let Some(ui) = self.ui.upgrade() else { return };
         if let Some(top) = self.stack.last_mut() {
@@ -473,11 +463,9 @@ impl St {
         }
         IMAGES.with(|images| images.cancel_pending());
         let id = search_flow::fresh_page_id();
-        let local = matches!(key, Key::LocalArtists | Key::LocalArtistsClear);
-        let cached = if local { Some(local_artist_page(&key, &self.local_uid())) } else { self.cache.get(&key).cloned() };
+        let cached = self.cache.get(&key).cloned();
         self.stack.push(Entry { id, search: SearchFlow::default(), search_timer: slint::Timer::default(), key: key.clone(), data: cached.clone(), error: String::new(), scroll: 0.0, blocks: Rc::new(VecModel::default()), parts: Vec::new() });
         self.show();
-        if local { return; }
         if cached.is_some()
             && !matches!(key, Key::Saved | Key::Collection | Key::Likes | Key::LikedArtists | Key::Dislikes | Key::Playlists | Key::Albums | Key::Shelf | Key::NewEpisodes | Key::History)
         {
@@ -515,13 +503,6 @@ impl St {
             }
             Err(err) => {
                 log(format!("страница {key:?}: {err}"));
-                if key == Key::Collection && e.data.is_none() {
-                    // The local ranking remains available when the collection server is down.
-                    e.data = Some(PageData::new("Коллекция", vec![
-                        Block { text: "Коллекция сервера сейчас недоступна".into(), ..Block::new(TEXT, "") },
-                        Block::new(HEADING, LOCAL_TITLE).more(Key::LocalArtists),
-                    ]));
-                }
                 if e.data.is_none() {
                     e.error = if key == Key::Search { SEARCH_LANDING_ERROR.into() }
                         else { format!("Не удалось загрузить: {err}") };
@@ -537,9 +518,6 @@ impl St {
     fn show(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let pages = ui.global::<Pages>();
-        let local_uid = if self.top().is_some_and(|e| matches!(e.key, Key::LocalArtists | Key::LocalArtistsClear | Key::Collection)) {
-            self.local_uid()
-        } else { String::new() };
         let is_root = self.stack.len() == 1 && self.tab != 0;
         let Some(e) = self.stack.last_mut() else {
             pages.set_shown(false);
@@ -549,18 +527,6 @@ impl St {
         // never rewrite a bound input that already contains the user's text.
         if e.key == Key::Search && pages.get_query().as_str() != e.search.input() {
             pages.set_query(e.search.input().into());
-        }
-        // Render local rankings from the live aggregate, never a cached server page.
-        if e.key == Key::LocalArtists || e.key == Key::LocalArtistsClear {
-            e.data = Some(local_artist_page(&e.key, &local_uid));
-            if e.key == Key::LocalArtists { self.local_rank_signature = Some(local_rank_signature(&local_uid)); }
-        } else if e.key == Key::Collection {
-            if let Some(d) = e.data.as_mut() {
-                d.head.retain(|b| b.title != LOCAL_STATUS);
-                if let Some(i) = d.head.iter().position(|b| b.more == Some(Key::LocalArtists)) {
-                    d.head.splice(i..i+1, local_artist_blocks(&local_uid, true));
-                }
-            }
         }
         // Лайк исполнителя знает только UI-поток.
         if let Some(d) = e.data.as_mut() {
@@ -690,9 +656,7 @@ fn title_of(key: &Key) -> String {
         Key::Collection => "Коллекция".into(),
         Key::ArtistTracks(_) => "Все треки".into(),
         Key::Likes => "Мне нравится".into(),
-        Key::LikedArtists => "Понравившиеся исполнители".into(),
-        Key::LocalArtists => LOCAL_TITLE.into(),
-        Key::LocalArtistsClear => "Очистить локальную статистику".into(),
+        Key::LikedArtists => "Любимые артисты".into(),
         Key::Dislikes => "Ваши дизлайки".into(),
         Key::Playlists => "Плейлисты".into(),
         Key::Albums => "Альбомы".into(),
@@ -726,17 +690,7 @@ fn card(b: usize, i: usize) {
 
 /// Сменился трек или источник.
 pub fn source_changed(now: &Shared) {
-    with(|s| {
-        s.sync_here(now);
-        if !s.top().is_some_and(|e| e.key == Key::LocalArtists) { return; }
-        let signature = local_rank_signature(&s.local_uid());
-        if s.local_rank_signature.as_ref() != Some(&signature) {
-            if let Some(ui) = s.ui.upgrade() {
-                if let Some(e) = s.stack.last_mut() { e.scroll = ui.global::<Pages>().get_scroll(); }
-                s.show();
-            }
-        }
-    });
+    with(|s| s.sync_here(now));
 }
 
 /// «Сегодня», «Вчера», «24 ноября», у прошлых лет с годом.
@@ -791,7 +745,6 @@ fn open_target(target: &str, title: &str) {
         "artist" if !arg.is_empty() => Key::Artist(arg.into()),
         "likes" => Key::Likes,
         "history" => Key::History,
-        "local-artists" => Key::LocalArtists,
         "playlists" => Key::Playlists,
         "albums" => Key::Albums,
         "shelf" => Key::Shelf,
@@ -953,17 +906,6 @@ fn pick(i: usize) {
 
 fn more(b: usize) {
     if let Some(key) = with(|s| s.block(b).and_then(|b| b.more)).flatten() {
-        if key == Key::LocalArtistsConfirm {
-            let confirmed = with(|s| s.top().is_some_and(|e| e.key == Key::LocalArtistsClear)).unwrap_or(false);
-            if confirmed {
-                let uid = with(|s| s.local_uid()).unwrap_or_default();
-                if yamusic_core::local_stats::clear(&uid) {
-                    crate::toast("Локальная статистика очищена");
-                    back();
-                } else { crate::toast("Не удалось очистить локальную статистику"); }
-            }
-            return;
-        }
         push(key);
     }
 }
@@ -1647,15 +1589,18 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             }
             PageData { entity: Entity::Likes, ..PageData::new("Мне нравится", head) }
         }
-        Key::LocalArtists | Key::LocalArtistsClear => local_artist_page(key,uid),
-        Key::LocalArtistsConfirm => return Err("Требуется подтверждение очистки".into()),
         Key::LikedArtists => {
-            let cards = api
+            let cards: Vec<LCard> = api
                 .liked_artists(uid)?
                 .into_iter()
                 .map(|a| LCard { title: a.name, covers: a.cover.into_iter().collect(), round: true, target: format!("artist:{}", a.id), ..Default::default() })
                 .collect();
-            PageData::new("Понравившиеся исполнители", vec![Block::cards(GRID, "", cards)])
+            let blocks = if cards.is_empty() {
+                vec![Block {text: "Добавьте артиста в избранное, чтобы увидеть его здесь".into(), ..Block::new(EMPTY, "")}]
+            } else {
+                vec![Block::cards(GRID, "", cards)]
+            };
+            PageData::new("Любимые артисты", blocks)
         }
         Key::Dislikes => {
             let v = api.get_raw(&format!("/users/{uid}/dislikes/tracks"))?;
@@ -1763,75 +1708,12 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
     Ok(d)
 }
 
-/// «3 часа», «40 минут» — как подпись исполнителя в коллекции оригинала.
-fn listened(seconds: u64) -> String {
-    let word = |n: u64, forms: [&str; 3]| {
-        let (m10, m100) = (n % 10, n % 100);
-        let f = if m10 == 1 && m100 != 11 {
-            forms[0]
-        } else if (2..=4).contains(&m10) && !(12..=14).contains(&m100) {
-            forms[1]
-        } else {
-            forms[2]
-        };
-        format!("{n} {f}")
-    };
-    if seconds >= 3600 {
-        word(seconds / 3600, ["час", "часа", "часов"])
-    } else {
-        word((seconds / 60).max(1), ["минута", "минуты", "минут"])
-    }
-}
-
 fn likes_text(n: u64) -> String {
     if n == 0 {
         String::new()
     } else {
         fmt::group_digits(n)
     }
-}
-
-const LOCAL_TITLE: &str = "Любимые исполнители · локально";
-const LOCAL_STATUS: &str = "local-artist-status";
-fn local_rank_signature(uid: &str) -> (String, Result<Vec<yamusic_core::local_stats::RankEntry>, ()>) {
-    let rows = yamusic_core::local_stats::top(uid,50).map(|mut rows| {
-        for a in &mut rows { a.seconds = a.seconds / 60 * 60; }
-        rows
-    });
-    (uid.to_string(), rows)
-}
-
-fn local_artist_blocks(uid: &str, preview: bool) -> Vec<Block> {
-    let (entries, status) = match yamusic_core::local_stats::top(uid, if preview {5} else {50}) {
-        Ok(v) => (v, "После минуты прослушивания. Только на этом устройстве, за текущий месяц."),
-        Err(()) => (Vec::new(), "Локальная статистика недоступна. Можно очистить её в этом разделе."),
-    };
-    if entries.is_empty() {
-        let mut blocks = Vec::new();
-        if preview { blocks.push(Block::new(HEADING, LOCAL_TITLE).more(Key::LocalArtists)); }
-        blocks.push(Block { text:status.into(), ..Block::new(TEXT,LOCAL_STATUS) });
-        return blocks;
-    }
-    let cards = entries.into_iter().enumerate().map(|(i,a)| LCard {
-        title: a.name, subtitle: format!("{} · {}",i+1,listened(a.seconds)),
-        // No remote cover loads for the local ranking. Artist detail remains a deliberate navigation.
-        round: true, extra: "icon:profile".into(), target: format!("artist:{}",a.id), ..Default::default()
-    }).collect();
-    let mut block = Block::cards(if preview {ARTISTS} else {ROWS}, if preview {LOCAL_TITLE} else {""}, cards);
-    if preview { block.more = Some(Key::LocalArtists); }
-    vec![block]
-}
-fn local_artist_page(key: &Key, uid: &str) -> PageData {
-    if *key == Key::LocalArtistsClear {
-        return PageData::new("Очистить локальную статистику", vec![
-            Block { text: "Будет удалён топ прослушиваний этого аккаунта на этом устройстве. Серверные лайки и настройки не изменятся. Чтобы отменить — вернитесь назад.".into(), ..Block::new(TEXT,"") },
-            Block::new(HEADING,"Да, очистить").more(Key::LocalArtistsConfirm),
-        ]);
-    }
-    let mut head=vec![Block {text:"Ваше время прослушивания в Волне за текущий месяц. Данные не отправляются на сервер.".into(), ..Block::new(TEXT,"")}];
-    head.extend(local_artist_blocks(uid,false));
-    head.push(Block::new(HEADING,"Очистить локальную статистику").more(Key::LocalArtistsClear));
-    PageData::new(LOCAL_TITLE,head)
 }
 
 fn collection(api: &Api, uid: &str) -> Result<PageData, String> {
@@ -1870,8 +1752,7 @@ fn collection(api: &Api, uid: &str) -> Result<PageData, String> {
         LCard { title: "Детям".into(), extra: "icon:kids".into(), target: "landing:kids:0".into(), ..Default::default() },
     ];
     let mut head = vec![likes, preview];
-    head.push(Block::new(HEADING, LOCAL_TITLE).more(Key::LocalArtists));
-    head.push(Block::new(HEADING, "Понравившиеся исполнители").more(Key::LikedArtists));
+    head.push(Block::new(HEADING, "Любимые артисты").more(Key::LikedArtists));
     head.push(Block::cards(TILES, "Ещё у вас в Коллекции", tiles));
     head.push(Block::new(HEADING, "Ваши дизлайки").more(Key::Dislikes));
     Ok(PageData { has_search: true, ..PageData::new("Коллекция", head) })

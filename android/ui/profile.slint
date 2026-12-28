@@ -27,7 +27,7 @@ export global Prof {
     in-out property <bool> appearance-open;
     in-out property <bool> settings-from-profile;
     in-out property <bool> profile-from-settings;
-    in-out property <int> animation-fps: 30;
+    in-out property <int> frame-rate-limit: 60;
     in-out property <bool> kids;
     in-out property <bool> less-ai;
     in-out property <bool> to-end;
@@ -301,10 +301,25 @@ component SettingsPage inherits Screen {
             icons: root.icons; title: "Глобус на фоне"; kind: 1; on: ArtworkMeter.orb-mode;
             clicked => { ArtworkMeter.orb-mode = !ArtworkMeter.orb-mode; }
         }
-        SetRow {
-            icons: root.icons; title: "Частота анимации фона"; kind: 2;
-            text: Prof.animation-fps + " кадр/с · нажмите для смены";
-            clicked => { Prof.animation-fps = Prof.animation-fps == 30 ? 15 : Prof.animation-fps == 15 ? 24 : 30; Prof.changed(); }
+        Rectangle {
+            height: 83px;
+            Text { x: 0px; y: 0px; width: parent.width - 92px; height: 27px;
+                text: "Частота кадров приложения"; color: Palette.fg; font-size: 15px; overflow: elide; }
+            Text { x: parent.width - 90px; y: 0px; width: 90px; height: 27px;
+                horizontal-alignment: right; text: (15 + round(fps.displayed * 225)) + " FPS";
+                color: Palette.primary; font-size: 15px; }
+            fps := Md3Seek {
+                x: 0px; y: 23px; width: parent.width; height: 36px;
+                label: "Частота кадров приложения от 15 до 240 FPS";
+                revision: "frame-rate"; smooth: false; step: 1.0 / 225;
+                fraction: (Prof.frame-rate-limit - 15) / 225.0;
+                commit(value, revision) => {
+                    Prof.frame-rate-limit = 15 + round(value * 225);
+                    Prof.changed();
+                }
+            }
+            Text { x: 0px; y: 58px; width: parent.width; height: 20px;
+                text: "До частоты обновления вашего экрана"; color: Palette.muted; font-size: 12px; }
         }
         Rectangle {
             height: 74px;
@@ -447,10 +462,10 @@ component SettingsPage inherits Screen {
         }
         SetRow {
             icons: root.icons;
-            title: Prof.update != "" ? "Открыть релиз " + Prof.update : "Все релизы Волны";
+            title: "Все релизы Волны";
             text: "github.com/deco9er/volna-expressive-multiplatform";
             kind: 2;
-            clicked => { Prof.link("update"); }
+            clicked => { Prof.link("all-releases"); }
         }
         if Prof.update-can-download: SetRow {
             icons: root.icons;
@@ -459,31 +474,11 @@ component SettingsPage inherits Screen {
             kind: 2; available: !Prof.update-busy;
             clicked => { Prof.link("download-update"); }
         }
-        Section { text: "Помощь и обратная связь"; }
-        SetRow {
-            icons: root.icons;
-            title: "Исходный проект";
-            text: "GitHub · не обновляет эту сборку";
-            kind: 2;
-            clicked => { Prof.link("components"); }
-        }
         SetRow {
             icons: root.icons;
             title: "О приложении";
             text: Prof.update != "" ? "Доступна версия " + Prof.update : "Версия " + Prof.version;
             clicked => { Prof.about-open = true; }
-        }
-        SetRow {
-            icons: root.icons;
-            title: "Поддержать проект";
-            
-            clicked => { Prof.link("donate"); }
-        }
-        SetRow {
-            icons: root.icons;
-            title: "Справка";
-            kind: 2;
-            clicked => { Prof.link("help"); }
         }
     }
 }

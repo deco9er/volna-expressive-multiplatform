@@ -76,7 +76,7 @@ pub struct Config {
     pub wave_motion: bool,
     /// Android interface transitions and reactive cover have independent defaults.
     pub android_motion: bool,
-    pub animation_fps: Option<i32>,
+    pub frame_rate_limit: Option<i32>,
     pub android_cover_motion: bool,
     pub android_background_response: u8,
     /// Сколько секунд треки перетекают друг в друга; ноль — без кроссфейда.
@@ -142,7 +142,7 @@ impl Default for Config {
             add_to_end: false,
             wave_motion: false,
             android_motion: true,
-            animation_fps: None,
+            frame_rate_limit: None,
             android_cover_motion: true,
             android_background_response: 50,
             crossfade_secs: 0,

@@ -4690,11 +4690,12 @@ dependencies = [
 
 [[package]]
 name = "yamusic-rs-android"
-version = "1.2.26"
+version = "1.2.27"
 dependencies = [
  "chrono",
  "glow 0.16.0",
  "i-slint-backend-android-activity",
+ "i-slint-core",
  "image",
  "jni 0.21.1",
  "miniz_oxide 0.8.9",
