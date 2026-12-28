@@ -11,28 +11,14 @@ use std::{cell::RefCell, collections::HashMap, sync::{Arc,OnceLock,mpsc::{self,S
 #[path=r"MODPATH"] mod search_flow;
 use search_flow::{Edit,Mode,SearchFlow};
 #[allow(dead_code)]
-#[derive(Clone,Debug,Hash,PartialEq,Eq)] enum Key { Search,Other,Results(String),Collection,LocalArtists }
+#[derive(Clone,Debug,Hash,PartialEq,Eq)] enum Key { Search,Other,Results(String),Collection }
 #[derive(Clone,Debug,PartialEq)] struct PageData(&'static str);
-const TEXT:i32=21; const HEADING:i32=25; const LOCAL_TITLE:&str="Любимые исполнители · локально";
-struct Block { text:String, link:Option<Key> }
-impl Block {
- fn new(_:i32,text:&str)->Self {Self{text:text.into(),link:None}}
- fn more(mut self,key:Key)->Self {self.link=Some(key);self}
-}
 impl PageData {
  fn matching_suggestions(&self,q:&str)->Option<Self>{
   self.0.to_lowercase().starts_with(&q.trim().to_lowercase()).then(||self.clone())
  }
- fn new(title:&'static str,blocks:Vec<Block>)->Self {
-  // The actual V8 collection failure callback must preserve a route to
-  // local artists independent of server response. Verify its emitted model.
-  assert_eq!(title,"Коллекция");
-  assert_eq!(blocks.len(),2);
-  assert!(blocks.iter().any(|b|b.link==Some(Key::LocalArtists) && b.text==LOCAL_TITLE));
-  assert!(blocks.iter().any(|b|b.text=="Коллекция сервера сейчас недоступна"));
-  Self(title)
- }
 }
+
 struct Entry {id:u64,key:Key,search:SearchFlow,search_timer:slint::Timer,data:Option<PageData>,error:String,scroll:f32}
 impl Entry { fn search()->Self{ Self{id:search_flow::fresh_page_id(),key:Key::Search,search:SearchFlow::default(),search_timer:Default::default(),data:None,error:String::new(),scroll:0.} } }
 struct St {stack:Vec<Entry>,cache:HashMap<Key,PageData>,api:Arc<()>,shows:usize}
@@ -110,13 +96,12 @@ fn signed_in_search_entry_callbacks_with_fake_catalogue() {
  delayed.send(Ok(PageData("результат"))).unwrap();drain();
  assert_eq!(snapshot(),("самотёк".into(),Some("результат"),"".into()));
  edit("");assert_eq!(snapshot(),("".into(),None,SEARCH_LANDING_ERROR.into()));
- // The production local ranking route must remain available on a failed
- // collection request, without showing a stale search or requiring network.
+ // Collection errors must not show stale results or substitute a local ranking.
  with(|s| {
    let mut e=Entry::search();e.key=Key::Collection;let id=e.id;s.stack.push(e);
    s.loaded(id,Key::Collection,Err("synthetic unavailable".into()));
-   assert_eq!(s.top().unwrap().data,Some(PageData("Коллекция")));
-   assert!(s.top().unwrap().error.is_empty());
+   assert_eq!(s.top().unwrap().data,None);
+   assert_eq!(s.top().unwrap().error,"Не удалось загрузить: synthetic unavailable");
  });
 }
 '''
