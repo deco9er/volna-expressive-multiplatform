@@ -5,6 +5,7 @@ import { Md3Seek } from "../../ui/expressive/md3-seek.slint";
 import { ArtBackdrop } from "../../ui/expressive/art-backdrop.slint";
 import { ArtworkMeter } from "../../ui/expressive/art-visuals.slint";
 import { OrbBackdrop } from "../../ui/expressive/orb-backdrop.slint";
+import { Spatial } from "../../ui/expressive/shapes.slint";
 import { Glyph } from "../../ui/expressive/assets.slint";
 import { GlassScene, GlassLens } from "../../ui/expressive/glass.slint";
 import { Palette } from "../../ui/expressive/palette.slint";
@@ -21,12 +22,15 @@ component PlayerButton inherits Rectangle {
     in property <color> ink: Palette.fg;
     in property <color> fill: transparent;
     in property <length> icon-size: 24px;
+    // Pressed controls square off, as in the M3 Expressive button group.
+    in property <length> corner: self.height / 2;
     in property <bool> checkable; in property <bool> checked;
     callback activated();
     accessible-role: button; accessible-label: root.label; accessible-checkable:root.checkable; accessible-checked:root.checked;
     accessible-action-default => { root.activated(); }
     forward-focus: f;
-    border-radius: self.height / 2;
+    border-radius: hit.pressed && root.fill != transparent ? min(root.corner,12px) : root.corner;
+    animate border-radius { duration: Palette.motion ? 350ms : 0ms; easing: Spatial.spring; }
     background: Palette.glass ? (root.fill == transparent ? transparent : #dce8ff20) : root.fill;
     if Palette.glass: GlassLens { radius: root.height/2; material:"clear"; sample-scene:false; active: root.fill != transparent; strong: true; }
     f := FocusScope { width: root.width; height: root.height;
@@ -111,7 +115,7 @@ component LyricsLines inherits Rectangle {
             text: line;
             wrap: word-wrap;
             horizontal-alignment: center;
-            font-family: "YS Music Headline";
+            font-family: "Google Sans";
             font-weight: 700;
             font-size: root.font-size;
             color: Now.lyric < 0 || self.active ? Palette.fg : i < Now.lyric && !root.show-past ? transparent : Palette.muted.with-alpha(0.78);
@@ -194,7 +198,7 @@ export component MiniPlayer inherits Rectangle {
     IconButton {
         x: parent.width - 48px;
         y: 4px;
-        icon: Now.playing ? Now.icons.pause : Now.icons.play;
+        icon: Now.playing ? Glyph.pause-solid : Now.icons.play;
         tint:Palette.fg; icon-size: 28px;
         clicked => { Now.play-pause(); }
     }
@@ -254,10 +258,10 @@ export component Player inherits Rectangle {
     callback open-devices();
 
     // Ширина обложки и низ обложки: от него отсчитано всё, что ниже.
-    property <length> side: 28px;
+    property <length> side: 20px;
     in property <bool> desktop;
     property <bool> split: root.desktop ? root.width >= 680px : root.width >= 640px && root.width > root.height;
-    // The cover and the visible controls (20..217) share a centre above the recommendations.
+    // The cover and the visible controls (20..280) share a centre above the recommendations.
     property <bool> columns: root.desktop && root.split;
     property <length> stage-top: root.header-y + 60px;
     property <length> stage-height: max(278px,root.height - root.stage-top - 24px);
@@ -266,7 +270,7 @@ export component Player inherits Rectangle {
     property <length> w: root.body-width - 2 * root.side;
     property <length> art-y: root.header-y + 59px;
     property <length> art-size: root.columns ? min(420px,root.body-width * 0.42,root.stage-height - 12px) : root.split ? min(420px, root.body-width * 0.42, max(96px, root.height - root.art-y - 14px)) : min(root.w, max(60px, root.controls-y - root.art-y - 18px));
-    property <length> controls-y: root.columns ? root.stage-center - 142px : max(root.header-y + 70px, root.height - 284px);
+    property <length> controls-y: root.columns ? root.stage-center - 150px : max(root.header-y + 70px, root.height - 300px);
     property <length> base: root.controls-y;
     pure function preview-time(f:float)->string {
         return "\{floor(Now.duration-ms*f/60000)}:\{mod(floor(Now.duration-ms*f/10000),6)}\{mod(floor(Now.duration-ms*f/1000),10)}";
@@ -300,12 +304,11 @@ export component Player inherits Rectangle {
     if Palette.wallpaper.width > 0 && (root.dragging || root.y > 1px): Rectangle {
         width:root.width; height:root.height; background:Palette.surface.with-alpha(0.55 * root.backdrop-mix);
     }
-    // Local translucent fade above the live theme while scrolling; no fake
-    // substitute cover or opaque rectangular color layer.
+    // A plain tonal surface: the artwork is the only picture on this screen.
+    // Glass and a chosen wallpaper still show through.
     Rectangle {
         width:root.width;height:root.height;
-        background:@linear-gradient(180deg,Palette.surface.with-alpha(0.35),Palette.surface.with-alpha(0.05),Palette.surface.with-alpha(0.44));
-        opacity:clamp(0.5 - flick.content-y/420px,0.5,1.0);
+        background:Palette.glass || Palette.wallpaper.width > 0 ? Palette.surface.with-alpha(0.3) : Palette.surface;
     }
     TouchArea { }
 
@@ -337,8 +340,7 @@ export component Player inherits Rectangle {
                     width: root.art-size + 2*self.pulse; height: self.width;
                     transform-origin:{ x:self.width/2, y:self.height/2 };
                     transform-rotation: self.impulse * 0.48deg;
-                    border-radius: 24px; clip:true; background: Palette.container.with-alpha(0.65);
-                    drop-shadow-blur: 20px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000045;
+                    border-radius: 8px; clip:true; background: Palette.container.with-alpha(0.65);
                     TrackArt {
                         width:parent.width; height:parent.height;
                         revision:Now.track-revision; reverse:Now.reverse-track;
@@ -350,8 +352,9 @@ export component Player inherits Rectangle {
                     x: root.side; y: root.columns ? root.stage-top : root.header-y + 52px;
                     width: root.columns ? root.art-size : body.width - 2*root.side;
                     height: root.columns ? root.stage-height : max(0px,root.controls-y - self.y - 20px);
-                    LyricsLines { width: parent.width; height: parent.height; font-size: 24px; gap: 18px; anchor: 36px; show-past: false; }
-                    PlayerButton { x: parent.width - 43px; y: 0px; width: 43px; height: 43px; glyph: Glyph.app-window; ink: #fff; label: "Полный текст песни"; activated => { root.lyrics-full = true; } }
+                    // The lines keep clear of the button.
+                    LyricsLines { x: 0px; width: parent.width - 56px; height: parent.height; font-size: 24px; gap: 18px; anchor: 36px; show-past: false; }
+                    PlayerButton { x: parent.width - 36px; y: 26px; width: 48px; height: 48px; glyph: Glyph.app-window; ink: Palette.fg; label: "Полный текст песни"; activated => { root.lyrics-full = true; } }
                 }
 
             controls := Rectangle {
@@ -359,60 +362,55 @@ export component Player inherits Rectangle {
                 y: root.controls-y;
                 width: body.width - self.x;
                 height: 300px;
-                property <length> edge: min(root.side, max(4px,(self.width - 290px)/2));
-                property <length> inset: self.edge + 52px;
-                property <length> meta-width: max(1px,self.width - 2*self.inset);
-                PlayerButton {
-                    x: controls.edge; y: 26px; width: 48px; height: 48px;
-                    glyph: Now.icons.dislike; ink: Palette.fg;
-                    label: "Не нравится"; activated => { Now.dislike(); }
-                }
+                property <length> inner: self.width - 2*root.side;
+                property <length> meta-width: max(1px,self.inner - 68px);
                 TrackMetadata {
-                    x:controls.inset + root.follow * 0.22; y:20px; width:controls.meta-width; height:61px;
+                    x:root.side + root.follow * 0.22; y:14px; width:controls.meta-width; height:66px; centered:false;
                     revision:Now.track-revision; title:Now.version == "" ? Now.title : Now.title + " (" + Now.version + ")"; artists:Now.artists;
-                    title-size:controls.meta-width < 215px ? 19px : 22px; subtitle-size:15px; title-height:35px; subtitle-top:39px; title-weight:700;
+                    title-size:controls.inner < 300px ? 23px : Now.title.character-count + Now.version.character-count > 17 && controls.inner < 480px ? 24px : 28px; subtitle-size:17px; title-height:38px; subtitle-top:39px; title-weight:500;
                     ink:Palette.fg; subtle:Palette.muted; smooth:Palette.motion && root.open && root.animate-backdrop && !root.dragging && !root.mini && !root.options-open && !root.queue-open && !root.lyrics-full;
                 }
-                TouchArea { x: controls.inset; y: 20px; width: controls.meta-width; height: 35px;
+                TouchArea { x: root.side; y: 14px; width: controls.meta-width; height: 40px;
                     clicked => { root.open = false; Now.open-album(); } }
-                TouchArea { x: controls.inset; y: 56px; width: controls.meta-width; height: 27px;
+                TouchArea { x: root.side; y: 55px; width: controls.meta-width; height: 27px;
                     clicked => { root.open = false; Now.open-artist(-1); } }
                 PlayerButton {
-                    x: controls.width - controls.edge - 48px; y: 26px; width: 48px; height: 48px;
+                    x: controls.width - root.side - 37px; y: 9px; width: 48px; height: 48px; icon-size: 26px;
                     glyph: Now.liked ? Glyph.heart-solid : Glyph.heart; ink: Now.liked ? Palette.primary : Palette.fg; checkable:true; checked:Now.liked;
                     label: Now.liked ? "Убрать из любимого" : "Мне нравится"; activated => { Now.like(); }
                 }
-                Text { x: root.side; y: 120px; text: seek.dragging ? root.preview-time(seek.displayed) : Now.position-text; color: Palette.muted; font-size: 12px; }
-                Text { x: controls.width - root.side - self.width; y: 120px; text: Now.duration-text; color: Palette.muted; font-size: 12px; }
-                property <length> outer: min(140px,controls.width/2 - 25px);
-                property <length> inner: min(72px,controls.outer - 48px);
-                PlayerButton { x: controls.width/2 - controls.outer - 24px; y:160px; width:48px; height:48px;
-                    glyph:Now.icons.lyrics; ink:Now.has-lyrics ? Palette.fg : Palette.muted.with-alpha(0.65);
-                    label:"Текст песни"; activated => { root.lyrics-full = true; } }
-                PlayerButton { x: controls.width/2 + controls.outer - 24px; y:160px; width:48px; height:48px;
-                    glyph:Glyph.list-music; label:"Очередь"; activated => { root.queue-open = true; } }
-                PlayerButton { x: controls.width/2 - controls.inner - 24px; y: 160px; width: 48px; height: 48px;
-                    glyph: Glyph.skip-back; ink: Palette.fg; icon-size: 29px; label: "Предыдущий трек"; activated => { Now.prev(); } }
-                PlayerButton { x: (controls.width - 66px)/2; y: 151px; width: 66px; height: 66px;
-                    glyph: Now.playing ? Glyph.pause : Glyph.play-solid; fill: Palette.primary; ink: Palette.on-primary; icon-size: 30px;
+                Text { x: root.side; y: 118px; text: seek.dragging ? root.preview-time(seek.displayed) : Now.position-text; color: Palette.muted; font-size: 12px; }
+                Text { x: controls.width - root.side - self.width; y: 118px; text: Now.duration-text; color: Palette.muted; font-size: 12px; }
+                // Transport: one connected row, margin to margin. Play takes what is left.
+                property <length> skip-w: min(84px,self.inner*0.23);
+                PlayerButton { x: root.side; y: 144px; width: controls.skip-w; height: 76px;
+                    glyph: Glyph.skip-back-solid; ink: Palette.fg; icon-size: 32px; label: "Предыдущий трек"; activated => { Now.prev(); } }
+                PlayerButton { x: root.side + controls.skip-w + 8px; y: 144px; width: controls.inner - 2*controls.skip-w - 16px; height: 76px;
+                    corner: Now.playing ? 22px : 38px;
+                    glyph: Now.playing ? Glyph.pause-solid : Glyph.play-solid; fill: Palette.primary; ink: Palette.on-primary; icon-size: 32px;
                     label: Now.playing ? "Пауза" : "Воспроизвести"; activated => { Now.play-pause(); } }
-                PlayerButton { x: controls.width/2 + controls.inner - 24px; y: 160px; width: 48px; height: 48px;
-                    glyph: Glyph.skip-forward; ink: Palette.fg; icon-size: 29px; label: "Следующий трек"; activated => { Now.next(); } }
+                PlayerButton { x: controls.width - root.side - controls.skip-w; y: 144px; width: controls.skip-w; height: 76px;
+                    glyph: Glyph.skip-forward-solid; ink: Palette.fg; icon-size: 32px; label: "Следующий трек"; activated => { Now.next(); } }
+                // Everything secondary shares the last row.
                 Rectangle {
-                    width:min(320px,controls.width - 32px); height:42px;
-                    x:(controls.width - self.width)/2; y:226px;
-                    Image { x:4px; width:20px; height:20px; source:Glyph.volume-2; colorize:Palette.muted; }
+                    x:root.side; y:230px; width:controls.inner - 156px; height:48px;
+                    Image { x:0px; width:20px; height:20px; source:Glyph.volume-2; colorize:Palette.muted; }
                     loudness := Md3Seek {
-                        x:32px; width:parent.width - 84px; height:parent.height;
+                        x:30px; width:max(1px,parent.width - 36px); height:parent.height;
                         label:"Громкость"; revision:"volume"; fraction:Now.volume;
-                        smooth:false; compact:true; step:0.02;
+                        smooth:false; compact:true; step:0.02; accent:Palette.fg;
                         rail-color:Palette.fg.with-alpha(0.24);
                         adjusting(v) => { Now.volume-adjust(round(v*100)/100,false); }
                         commit(v,rev) => { Now.volume-adjust(round(v*100)/100,true); }
                     }
-                    Text { x:parent.width - 48px; width:48px; horizontal-alignment:right;
-                        text:round(loudness.displayed*100) + "%"; font-size:14px; color:Palette.fg; }
                 }
+                PlayerButton { x: controls.width - root.side - 136px; y:230px; width:48px; height:48px;
+                    glyph:Now.icons.dislike; label:"Не нравится"; activated => { Now.dislike(); } }
+                PlayerButton { x: controls.width - root.side - 86px; y:230px; width:48px; height:48px;
+                    glyph:Now.icons.lyrics; ink:Now.has-lyrics ? Palette.fg : Palette.muted.with-alpha(0.65);
+                    label:"Текст песни"; activated => { root.lyrics-full = true; } }
+                PlayerButton { x: controls.width - root.side - 36px; y:230px; width:48px; height:48px;
+                    glyph:Glyph.list-music; label:"Очередь"; activated => { root.queue-open = true; } }
             }
 
             // Исполнители: по карточке на каждого, листаются вбок.
@@ -453,7 +451,7 @@ export component Player inherits Rectangle {
                         width: parent.width - 96px;
                         text: card.name;
                         color: Palette.fg;
-                        font-family: "YS Music Headline";
+                        font-family: "Google Sans";
                         font-weight: 700;
                         font-size: 31px;
                         overflow: elide;
@@ -506,7 +504,7 @@ export component Player inherits Rectangle {
                 Text {
                     text: "Похожие треки";
                     color: Palette.fg;
-                    font-family: "YS Music Headline";
+                    font-family: "Google Sans";
                     font-weight: 700;
                     font-size: 24px;
                     vertical-alignment: center;
@@ -541,7 +539,7 @@ export component Player inherits Rectangle {
                 Text {
                     text: "Добавить в плейлист";
                     color: Palette.fg;
-                    font-family: "YS Music Headline";
+                    font-family: "Google Sans";
                     font-weight: 700;
                     font-size: 24px;
                     vertical-alignment: center;
@@ -614,9 +612,10 @@ export component Player inherits Rectangle {
     // Sibling overlay rather than a Flickable child: a horizontal scrub
     // cannot be stolen by vertical scrolling or a tiny diagonal finger motion.
     seek := Md3Seek {
-        x:(flick.width - body.width)/2 + controls.x + root.side;
-        y:controls.y + flick.content-y + 88px;
-        width:controls.width - 2*root.side; height:31px;
+        // The rail has 9px of its own inset: line it up with the text and buttons.
+        x:(flick.width - body.width)/2 + controls.x + root.side - 9px;
+        y:controls.y + flick.content-y + 86px;
+        width:controls.width - 2*root.side + 18px; height:31px;
         visible:root.visible && !root.lyrics-full && !root.queue-open && !root.options-open && !root.mini
             && self.y >= root.header-y + 51px && self.y + self.height <= root.height;
         enabled:self.visible && root.open && !root.dragging && !root.snapping-to-top && Now.has-track && !Now.loading && Now.duration-ms>0;
@@ -624,6 +623,7 @@ export component Player inherits Rectangle {
         smooth:Palette.motion && Now.playing;
         step:Now.duration-ms>0 ? min(1,5000/Now.duration-ms) : 0.05;
         rail-color:Palette.fg.with-alpha(0.26);
+        wavy:true; waving:root.open && root.foreground-active && Now.playing;
         commit(v,rev)=>{ Now.seek-current(v,rev); }
     }
 
@@ -647,8 +647,8 @@ export component Player inherits Rectangle {
             width: root.lyrics-width;
             height: max(0px, root.height - self.y - 112px);
             anchor: root.split ? 36px : 96px;
-            font-size: 36px;
-            gap: 32px;
+            font-size: root.split ? 36px : 28px;
+            gap: 28px;
         }
         if Now.lyrics.length == 0: SoftTitle {
             x:24px; width:root.width - 48px; y:root.height/2 - 32px; height:64px;
@@ -671,17 +671,12 @@ export component Player inherits Rectangle {
                     text: line;
                     wrap: word-wrap;
                     horizontal-alignment: center;
-                    font-family: "YS Music Headline";
+                    font-family: "Google Sans";
                     font-weight: 700;
                     font-size: 28px;
                     color: Palette.fg;
                 }
             }
-        }
-        PlayerButton {
-            x:root.width - 60px;y:root.lyrics-y;width:48px;height:48px;
-            glyph:Glyph.chevron-down;ink:Palette.fg;fill:Palette.container;
-            label:"Назад к плееру";activated=>{root.lyrics-full=false;}
         }
         MiniPlayer {
             x: (root.width - self.width) / 2;
@@ -700,19 +695,19 @@ export component Player inherits Rectangle {
         background: Palette.surface;
         TouchArea { }
             Rectangle {
-                x: (root.width - self.width)/2; y: 6px; width: min(root.width,680px);
+                x: (root.width - self.width)/2; y: 6px; width: min(root.width - 16px,680px);
                 border-radius: 18px;
                 height: 76px;
                 background: Palette.fg.with-alpha(0.08);
                 Cover {
-                    x: 16px;
+                    x: 8px;
                     y: 12px;
                     width: 52px;
                     height: 52px;
                     source: Now.cover;
                 }
                 Text {
-                    x: 80.4px;
+                    x: 72.4px;
                     y: 18.9px;
                     width: parent.width - 80.4px - 56px;
                     text: Now.title;
@@ -722,7 +717,7 @@ export component Player inherits Rectangle {
                     overflow: elide;
                 }
                 Text {
-                    x: 80.4px;
+                    x: 72.4px;
                     y: 41px;
                     width: parent.width - 80.4px - 56px;
                     text: Now.artists;

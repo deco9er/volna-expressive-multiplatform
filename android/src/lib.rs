@@ -243,7 +243,7 @@ fn run() -> Result<(), slint::PlatformError> {
     }
     // Draw the first frame from bundled artwork and system fonts: no catalog traffic
     // and no waiting for fonts/SVGs from a remote site or another installed app.
-    ui.global::<T>().set_display_font(if cfg!(windows) { "Segoe UI" } else { "sans-serif" }.into());
+    ui.global::<T>().set_display_font("Google Sans".into());
     set_icons(&ui, local_identity::icons());
     let wave: Rc<RefCell<Option<wave_gl::Wave>>> = Default::default();
     install_wave(&ui, include_str!("wave.frag").to_owned(), wave.clone());

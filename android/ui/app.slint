@@ -1,3 +1,7 @@
+import "../../ui/expressive/fonts/GoogleSans-Regular.ttf";
+import "../../ui/expressive/fonts/GoogleSans-Medium.ttf";
+import "../../ui/expressive/fonts/GoogleSans-SemiBold.ttf";
+import "../../ui/expressive/fonts/GoogleSans-Bold.ttf";
 import { Entrance, SoftTitle } from "../../ui/expressive/entrance.slint";
 import { ShellGate } from "../../ui/expressive/shell-gate.slint";
 // Фон «Моей волны» рисует OpenGL под прозрачным окном.
@@ -10,6 +14,7 @@ import { OrbPainter } from "../../ui/expressive/particle-orb.slint";
 import { Palette } from "../../ui/expressive/palette.slint";
 import { ExpressiveDock } from "../../ui/expressive/dock.slint";
 import { Glyph } from "../../ui/expressive/assets.slint";
+import { Spatial } from "../../ui/expressive/shapes.slint";
 import { TrackArt } from "../../ui/expressive/track-art.slint";
 import { Icons, WheelCard, Row, ArtistCard, DeviceRow, Now, Cover, T } from "common.slint";
 import { Player } from "player.slint";
@@ -149,7 +154,7 @@ export component App inherits EdgeSwipeGuard {
     icon: @image-url("../../icons/app.png");
     background: Palette.surface;
     animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
-    default-font-family: Prof.pc ? "Segoe UI" : "YS Text";
+    default-font-family: "Google Sans";
     init => { ArtworkMeter.response = root.background-gain; Palette.motion = Prof.wave-motion; Palette.scene-width = self.width; Palette.scene-height = self.height; Palette.scene-ready = root.shader-ready; Palette.wallpaper = root.local-wallpaper; ShellGate.interactive = root.shell-interactive; }
     changed width => { Palette.scene-width = self.width; }
     changed height => { Palette.scene-height = self.height; }
@@ -262,7 +267,10 @@ export component App inherits EdgeSwipeGuard {
     property <length> rail-width: root.rail ? 88px : 0px;
     // Вкладки 64 dp и системная навигация под ними: полоска жестов или три кнопки (#96).
     property <length> nav-height: 72px + max(4px, root.safe-area-insets.bottom);
-    property <length> page-bottom: root.nav-height + (Now.has-track ? 66px : 0px);
+    // The home screen already is the current track: a mini player under it would repeat it.
+    property <bool> home-hero: Now.has-track && !Pages.shown && !root.station-open && Prof.screen == 0;
+    property <bool> dock-mini: Now.has-track && !root.home-hero;
+    property <length> page-bottom: root.nav-height + (root.dock-mini ? 66px : 0px);
     in property <bool> login-available;
     in property <bool> login-loading;
     in property <bool> login-verifying;
@@ -362,6 +370,13 @@ export component App inherits EdgeSwipeGuard {
         restart => { root.restart-login(); }
     }
 
+    // With a track the artwork is the scene: a plain tonal surface, no ornament behind text.
+    // Before that the live theme stays, quieter than the title over it.
+    if root.logged-in && !Pages.shown && !root.station-open && Prof.screen == 0: Rectangle {
+        x:0px; y:0px; width:root.width; height:root.height;
+        visible:root.shell-reveal && !root.appearance-open;
+        background:Palette.surface.with-alpha(Palette.glass || root.local-wallpaper.width > 0 ? 0.4 : root.started ? 1 : 0.55);
+    }
     if root.logged-in && !Pages.shown && !root.station-open: wave := Rectangle {
         wave-entry := Entrance { }
         opacity: 0.3 + 0.7 * wave-entry.amount;
@@ -375,144 +390,159 @@ export component App inherits EdgeSwipeGuard {
         clip: true;
 
         property <length> header-y: max(root.safe-area-insets.top + 6px, 16px);
-        property <length> track-y: max(header-y + 54px,min(self.height - 70px,self.height*0.79));
-        property <length> art-size: max(0px,min(318px,self.width*0.61,track-y - header-y - 118px));
-        property <length> play-y: track-y - art-size - 18px;
-        Rectangle {
-            x:(wave.width - self.width)/2; y:0px; width:min(560px,wave.width); height:wave.height;
+        property <bool> wide: self.width >= 680px;
+        property <length> pad: self.wide ? 40px : 20px;
+        // Artwork is shown whole and uncovered: no crop, no controls on top. When the
+        // screen is short it gets smaller instead.
+        property <length> top: self.header-y + 56px;
+        property <length> art-size: max(0px,self.wide ? min(560px,self.width*0.46,self.height - self.top - 28px)
+            : min(560px,self.width - 2*self.pad,self.height - self.top - 204px));
+        property <length> art-y: self.wide ? self.top + (self.height - self.top - 28px - self.art-size)/2 : self.top;
+        // Wide windows keep artwork and text together in the middle, not against the left edge.
+        property <length> gutter: self.wide ? max(self.pad,(self.width - self.art-size - 48px - 520px)/2) : self.pad;
+        property <length> info-x: self.wide ? self.gutter + self.art-size + 48px : self.pad;
+        property <length> info-w: min(self.wide ? 520px : 640px,self.width - self.info-x - self.pad);
+        property <length> bar-h: 72px;
+        property <length> bar-y: self.wide ? self.art-y + self.art-size - self.bar-h : self.height - self.bar-h - 14px;
+        property <bool> show-next: Now.queue.length > 0 && self.bar-y - (self.wide ? self.art-y : self.art-y + self.art-size) > 214px;
+        property <length> next-y: self.bar-y - 80px;
+        property <length> meta-y: self.wide ? self.art-y : self.art-y + self.art-size + 16px;
+        property <length> meta-h: max(0px,(self.show-next ? self.next-y : self.bar-y) - self.meta-y - 16px);
+
+        // Nothing playing yet: the station, what else is on the air, one way to start.
+        if !root.started: idle := Rectangle {
+            property <length> size: min(104px,(wave.width - 2*wave.pad)/4,wave.height*0.17);
+            property <bool> shelf: root.wheel.length > 0 && wave.height > 520px;
+            Text { x:wave.pad - 0.04*parent.size; y:wave.header-y + 62px; text:"Моя"; color:Palette.fg; font-size:parent.size; font-weight:500; letter-spacing:-0.045*parent.size; }
+            Text { x:wave.pad - 0.04*parent.size; y:wave.header-y + 62px + 0.94*parent.size; text:"волна"; color:Palette.fg; font-size:parent.size; font-weight:500; letter-spacing:-0.045*parent.size; }
+            if idle.shelf: Text { x:wave.pad; y:wave.height - 288px; text:"Станции"; color:Palette.muted; font-size:15px; font-weight:500; }
+            if idle.shelf: Flickable {
+                x:0px; y:wave.height - 256px; width:wave.width; height:142px;
+                content-width:max(self.width,2*wave.pad + root.wheel.length*116px - 12px); content-height:self.height;
+                for card[k] in root.wheel: Rectangle {
+                    x:wave.pad + k*116px; y:0px; width:104px; height:142px;
+                    Cover { x:0px; y:0px; width:104px; height:104px; radius:card.round ? 52px : 12px; source:card.cover; }
+                    Text { x:0px; y:112px; width:parent.width; text:card.name; color:Palette.fg; font-size:14px; font-weight:500; overflow:elide; }
+                    accessible-role:button; accessible-label:card.name;
+                    accessible-action-default => { root.play-wheel(k); }
+                    TouchArea { clicked => { root.play-wheel(k); } }
+                }
+            }
             Rectangle {
-                x:14px; y:wave.header-y; width:46px; height:46px; border-radius:23px; background:Palette.container;
-                Image { width:23px; height:23px; source:Glyph.menu; colorize:Palette.fg; }
-                accessible-role:button; accessible-label:"Настройки";
-                TouchArea { clicked => { root.open-settings(); } }
+                x:wave.pad; y:wave.height - 86px; width:min(400px,wave.width - 2*wave.pad); height:72px;
+                border-radius:start-touch.pressed ? 18px : 36px; background:Palette.primary;
+                animate border-radius { duration:Palette.motion ? 350ms : 0ms; easing:Spatial.spring; }
+                Text { x:28px; text:"Слушать"; color:Palette.on-primary; font-size:20px; font-weight:500; }
+                Image { x:parent.width - 54px; width:26px; height:26px; source:Glyph.play-solid; colorize:Palette.on-primary; }
+                accessible-role:button; accessible-label:"Запустить Мою волну";
+                accessible-action-default => { Now.play-pause(); }
+                start-touch := TouchArea { clicked => { Now.play-pause(); } }
             }
-            if root.started: Rectangle {
-                x:65px; width:parent.width - 130px; y:wave.header-y; height:46px;
-                SoftTitle { width:parent.width; height:parent.height; text:Now.pill == "" ? "Моя волна" : Now.pill;
-                    color:Palette.primary; font-size:16px; font-weight:700; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
-                TouchArea { enabled:Now.pill != ""; clicked => { Now.back-to-wave(); } }
-            }
-            if !root.started: Rectangle {
-                x:0px; y:max(wave.header-y + 52px,(wave.height - self.height)/2); height:166px; width:parent.width;
-                Text { y:0px; width:parent.width; horizontal-alignment:center; text:"Моя волна"; color:Palette.fg;
-                    font-size:min(parent.width/8,52px); font-weight:900; }
-                Rectangle { y:70px; width:92px; height:92px; border-radius:46px; background:Palette.primary;
-                    Image { width:40px; height:40px; source:Glyph.play-solid; colorize:Palette.on-primary; }
-                    accessible-role:button; accessible-label:"Запустить Мою волну";
-                    TouchArea { clicked => { Now.play-pause(); } }
-                }
-            }
-            if root.started && wave.art-size > 0px: Rectangle {
-                y:wave.play-y - 54px; x:12px; width:parent.width - 24px; height:48px;
-                SoftTitle { width:parent.width; height:parent.height; text:Now.artists; color:Palette.fg;
-                    font-size:min(34px,parent.width/11); font-weight:800; horizontal-alignment:center; vertical-alignment:center; overflow:elide; }
-                TouchArea { clicked => { Now.open-artist(-1); } }
-            }
-            if root.started && wave.art-size > 0px: Rectangle {
-                property <float> beat: root.foreground-active && Palette.motion && Now.playing && Prof.cover-motion ? ArtworkMeter.pulse : 0;
-                width:wave.art-size*(1 + self.beat*0.024); height:self.width;
-                x:(parent.width - self.width)/2; y:wave.play-y + (wave.art-size - self.height)/2;
-                border-radius:min(28px,self.width/8); clip:true;
-                TrackArt { width:parent.width; height:parent.height; revision:Now.track-revision; reverse:Now.reverse-track;
-                    art:Now.cover-big.width > 0 ? Now.cover-big : Now.cover; smooth:Palette.motion && root.foreground-active; }
-                TouchArea { clicked => { player.open=true; } }
-            }
-
-            if root.started: Rectangle {
-                x: root.started ? 92.2px : 32px;
-                y: wave.track-y;
-                width: parent.width - (root.started ? 184.4px : 64px);
-                height: 56px;
-                border-radius: 28px;
-                clip: true;
-                background: Palette.light ? Palette.container : #ffffff14;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(Now.progress, 0, 1);
-                    height: parent.height;
-                    background: Palette.light ? Palette.container : #ffffff14;
-                }
-                HorizontalLayout {
-                    x: (root.started ? 16px : 56px) + plate-swipe.shift;
-                    width: parent.width - 2 * (root.started ? 16px : 56px);
-                    animate x { duration: plate-swipe.swiping ? 0ms : 200ms; }
-                    alignment: center;
-                    spacing: 6px;
-                    Text {
-                        text: Now.title != "" ? Now.title : Now.status;
-                        color: Palette.fg;
-                        font-family: "YS Music Headline";
-                        font-weight: 700;
-                        font-size: 17px;
-                        overflow: elide;
-                        vertical-alignment: center;
-                    }
-                    if Now.explicit: Image {
-                        y: (56px - 16px) / 2;
-                        width: 16px;
-                        height: 16px;
-                        source: root.icons.explicit;
-                        colorize: Palette.fg;
-                    }
-                }
-                // Плашку листают вбок, как обложку в плеере: влево следующий трек, вправо предыдущий.
-                // Сдвиг считает сама TouchArea: из SwipeGestureHandler касание доходило до неё тапом (#241).
-                plate-swipe := TouchArea {
-                    property <length> shift: self.pressed && Now.has-track ? self.mouse-x - self.pressed-x : 0px;
-                    property <bool> swiping: self.pressed;
-                    pointer-event(e) => {
-                        if e.kind == PointerEventKind.up && Now.has-track {
-                            if self.mouse-x - self.pressed-x < -60px {
-                                Now.next();
-                            } else if self.mouse-x - self.pressed-x > 60px {
-                                Now.prev();
-                            }
-                        }
-                    }
-                    clicked => {
-                        if Now.has-track && abs(self.mouse-x - self.pressed-x) <= 60px {
-                            player.open = true;
-                        }
-                    }
-                }
-            }
-            if root.started: Rectangle {
-                x: 32px;
-                y: wave.track-y;
-                width: 56px;
-                height: 56px;
-                border-radius: 28px;
-                background: Palette.light ? Palette.container : #ffffff14;
-                Image {
-                    source: Now.playing ? root.icons.pause : root.icons.play;
-                    width: 28px;
-                    height: 28px;
-                    colorize: Palette.light ? Palette.fg : #ffffffcc;
-                }
-                TouchArea {
-                    clicked => { Now.play-pause(); }
-                }
-            }
-            if root.started: Rectangle {
-                x: parent.width - 88px;
-                y: wave.track-y;
-                width: 56px;
-                height: 56px;
-                border-radius: 28px;
-                background: Palette.light ? Palette.container : #ffffff14;
-                Image {
-                    source: Now.liked ? root.icons.liked : root.icons.like;
-                    width: 24px;
-                    height: 24px;
-                    colorize: Now.liked ? Palette.primary : (Palette.light ? Palette.fg : #ffffffcc);
-                }
-                TouchArea {
-                    clicked => { Now.like(); }
-                }
-            }
-
         }
 
+        if root.started && wave.art-size > 0px: Rectangle {
+            property <float> beat: root.foreground-active && Palette.motion && Now.playing && Prof.cover-motion ? ArtworkMeter.pulse : 0;
+            width:wave.art-size*(1 + self.beat*0.016); height:self.width;
+            x:wave.gutter + (wave.art-size - self.width)/2; y:wave.art-y + (wave.art-size - self.height)/2;
+            border-radius:8px; clip:true; background:Palette.container;
+            TrackArt { width:parent.width; height:parent.height; revision:Now.track-revision; reverse:Now.reverse-track;
+                art:Now.cover-big.width > 0 ? Now.cover-big : Now.cover; smooth:Palette.motion && root.foreground-active; }
+            TouchArea { clicked => { player.open=true; } }
+        }
+
+        // App bar: its own row above the artwork, icon aligned with the content margin.
+        Rectangle {
+            x:wave.pad - 12px; y:wave.header-y; width:48px; height:48px;
+            Image { width:24px; height:24px; source:Glyph.menu; colorize:Palette.fg; }
+            accessible-role:button; accessible-label:"Настройки";
+            accessible-action-default => { root.open-settings(); }
+            TouchArea { clicked => { root.open-settings(); } }
+        }
+        if root.started: Rectangle {
+            x:wave.pad + 44px; y:wave.header-y; height:48px; width:wave.width - self.x - wave.pad;
+            SoftTitle { width:parent.width; height:parent.height; text:Now.pill == "" ? "Моя волна" : Now.pill; color:Palette.fg; font-size:18px; font-weight:500; vertical-alignment:center; overflow:elide; }
+            accessible-role:button; accessible-enabled:Now.pill != "";
+            accessible-label:Now.pill == "" ? "Моя волна" : Now.pill + ". Вернуться к Моей волне";
+            accessible-action-default => { if Now.pill != "" { Now.back-to-wave(); } }
+            TouchArea { enabled:Now.pill != ""; clicked => { Now.back-to-wave(); } }
+        }
+
+        if root.started: meta := Rectangle {
+            x:wave.info-x; y:wave.meta-y; width:wave.info-w; height:wave.meta-h; clip:true;
+            property <length> size: wave.wide ? clamp(wave.info-w/8.4,34px,56px) : clamp(wave.width/10,27px,46px);
+            // Название листают вбок, как обложку в плеере: влево следующий трек, вправо предыдущий.
+            // Сдвиг считает сама TouchArea: из SwipeGestureHandler касание доходило до неё тапом (#241).
+            plate-swipe := TouchArea {
+                property <length> shift: self.pressed && Now.has-track ? self.mouse-x - self.pressed-x : 0px;
+                property <bool> swiping: self.pressed;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up && Now.has-track {
+                        if self.mouse-x - self.pressed-x < -60px {
+                            Now.next();
+                        } else if self.mouse-x - self.pressed-x > 60px {
+                            Now.prev();
+                        }
+                    }
+                }
+                clicked => {
+                    if Now.has-track && abs(self.mouse-x - self.pressed-x) <= 60px {
+                        player.open = true;
+                    }
+                }
+            }
+            VerticalLayout {
+                x:plate-swipe.shift; width:parent.width - 60px; height:parent.height;
+                animate x { duration:plate-swipe.swiping || !Palette.motion ? 0ms : 350ms; easing:Spatial.spring; }
+                alignment:start; spacing:2px;
+                SoftTitle { text:Now.title != "" ? Now.title : Now.status; color:Palette.fg; font-size:meta.size; font-weight:500;
+                    letter-spacing:-0.028*meta.size; wrap:word-wrap; overflow:elide;
+                    max-height:meta.height > 2.6*meta.size + 34px ? 2.6*meta.size : 1.35*meta.size; }
+                HorizontalLayout {
+                    height:30px; spacing:7px; alignment:start;
+                    if Now.explicit: Image { y:7px; width:16px; height:16px; source:root.icons.explicit; colorize:Palette.muted; }
+                    SoftTitle { text:Now.artists; color:Palette.muted; font-size:18px; vertical-alignment:center; overflow:elide; max-width:wave.info-w - 90px;
+                        TouchArea { width:parent.width; height:parent.height; clicked => { Now.open-artist(-1); } }
+                    }
+                }
+            }
+            Rectangle {
+                x:parent.width - 48px + 11px; y:0px; width:48px; height:48px;
+                Image { width:like-touch.pressed ? 22px : 26px; height:self.width; source:Now.liked ? Glyph.heart-solid : Glyph.heart; colorize:Now.liked ? Palette.primary : Palette.fg;
+                    animate width { duration:Palette.motion ? 350ms : 0ms; easing:Spatial.spring; } }
+                accessible-role:button; accessible-label:Now.liked ? "Убрать из любимого" : "Мне нравится";
+                accessible-action-default => { Now.like(); }
+                like-touch := TouchArea { clicked => { Now.like(); } }
+            }
+        }
+
+        // The real next track. Tapping it skips there.
+        if root.started && wave.show-next: Rectangle {
+            x:wave.info-x; y:wave.next-y; width:wave.info-w; height:64px;
+            Cover { x:0px; y:10px; width:44px; height:44px; radius:8px; source:Now.queue[0].cover; }
+            Text { x:58px; y:13px; width:parent.width - 58px; text:"Дальше"; color:Palette.muted; font-size:13px; }
+            Text { x:58px; y:30px; width:parent.width - 58px; text:Now.queue[0].title + " · " + Now.queue[0].subtitle; color:Palette.fg; font-size:16px; font-weight:500; overflow:elide; }
+            accessible-role:button; accessible-label:"Дальше: " + Now.queue[0].title;
+            accessible-action-default => { Now.next(); }
+            TouchArea { clicked => { Now.next(); } }
+        }
+
+        // Play is the timeline: the slab fills as the track goes on.
+        if root.started: slab := Rectangle {
+            x:wave.info-x; y:wave.bar-y; width:wave.info-w; height:wave.bar-h; clip:true;
+            border-radius:play-touch.pressed ? 14px : Now.playing ? 22px : 36px;
+            animate border-radius { duration:Palette.motion ? 350ms : 0ms; easing:Spatial.spring; }
+            background:Palette.primary;
+            Rectangle { x:0px; height:parent.height; width:parent.width*clamp(Now.progress,0,1); background:Palette.on-primary.with-alpha(0.14); }
+            Image { x:24px; width:28px; height:28px; source:Now.playing ? Glyph.pause-solid : Glyph.play-solid; colorize:Palette.on-primary; }
+            HorizontalLayout {
+                x:parent.width - self.width - 26px; height:parent.height; width:self.preferred-width; spacing:6px;
+                Text { text:Now.position-text; color:Palette.on-primary; font-size:18px; font-weight:500; vertical-alignment:center; }
+                Text { text:Now.duration-text; color:Palette.on-primary.with-alpha(0.66); font-size:18px; vertical-alignment:center; }
+            }
+            accessible-role:button; accessible-label:Now.playing ? "Пауза" : "Воспроизвести";
+            accessible-action-default => { Now.play-pause(); }
+            play-touch := TouchArea { clicked => { Now.play-pause(); } }
+        }
     }
     if root.logged-in && root.station-open: stations := Rectangle {
         visible: root.shell-reveal && Prof.screen == 0;
@@ -567,7 +597,7 @@ export component App inherits EdgeSwipeGuard {
     if root.show-dock && root.shell-reveal: ExpressiveDock {
         x: 0px; y: root.height - root.page-bottom; width: root.width; height: root.page-bottom;
         bottom-inset: max(4px, root.safe-area-insets.bottom); selected: root.tab-selection;
-        has-track: Now.has-track; playing: Now.playing; title: Now.title; artist: Now.artists; cover: Now.cover; progress: Now.progress; revision:Now.track-revision; reverse:Now.reverse-track;
+        has-track: root.dock-mini; playing: Now.playing; title: Now.title; artist: Now.artists; cover: Now.cover; progress: Now.progress; revision:Now.track-revision; reverse:Now.reverse-track;
         select(i) => { if root.shell-interactive { root.select-tab(i); } }
         open-player => { if root.shell-interactive && Now.has-track { player.open = true; } }
         toggle-play => { if root.shell-interactive && root.logged-in { Now.play-pause(); } }

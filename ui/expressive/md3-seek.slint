@@ -1,4 +1,5 @@
 import { Palette } from "palette.slint";
+import { WavyRail } from "shapes.slint";
 
 // A Material expressive slider: a pill-shaped active and inactive rail, with a
 // distinct slim vertical handle and full-size hit area. Native transport seeks
@@ -10,6 +11,8 @@ export component Md3Seek inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> smooth: true;
     in property <bool> compact;
+    in property <bool> wavy;
+    in property <bool> waving;
     in property <float> step: 0.05;
     in property <color> accent: Palette.primary;
     in property <color> rail-color: Palette.outline;
@@ -42,7 +45,13 @@ export component Md3Seek inherits Rectangle {
         if root.can-seek { root.commit(clamp(value,0,1),root.revision); }
     }
 
-    Rectangle {
+    if root.wavy: WavyRail {
+        x: root.margin; y: (parent.height - self.height)/2;
+        width: max(0px, root.pos - root.margin - root.clearance);
+        tone: root.enabled ? root.accent : root.rail-color;
+        flat-height: root.track-h; active: root.waving && !root.drag-active;
+    }
+    if !root.wavy: Rectangle {
         x: root.margin; y: (parent.height - self.height)/2;
         width: max(0px, root.pos - root.margin - root.clearance);
         height: root.track-h; border-radius: self.height/2;
