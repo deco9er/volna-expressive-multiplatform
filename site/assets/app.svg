@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <title>Волна Expensive</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#11172b"/>
+  <path d="M76 37 A28 28 0 1 0 76 72" fill="none" stroke="#9895fa" stroke-width="4.3" stroke-linecap="round"/>
+  <path d="M24 59 H31 C39 59 40 37 48 37 C57 37 58 72 66 72 C73 72 75 55 82 55 H86" fill="none" stroke="#bcfff0" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
