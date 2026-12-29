@@ -1012,7 +1012,12 @@ export component App inherits EdgeSwipeGuard {
         }
         // Tier 2 Center: Metrolist M3 Expressive wide pill transport group
         HorizontalLayout {
-            x: (root.width - self.preferred-width) / 2; y: 31px; height: 46px; spacing: 8px; alignment: center;
+            x: (parent.width - 212px) / 2;
+            y: 31px;
+            width: 212px;
+            height: 46px;
+            spacing: 8px;
+            alignment: center;
             Rectangle {
                 y: 2px; width: 42px; height: 42px; border-radius: 21px; background: Palette.container;
                 Image { width: 18px; height: 18px; source: Glyph.skip-back-solid; colorize: Palette.fg; }
@@ -1022,6 +1027,7 @@ export component App inherits EdgeSwipeGuard {
                 width: 112px; height: 46px; border-radius: Now.playing ? 18px : 23px; background: Palette.primary;
                 animate border-radius { duration: Palette.motion ? 280ms : 0ms; easing: Spatial.spring; }
                 HorizontalLayout {
+                    width: parent.width; height: parent.height;
                     alignment: center; spacing: 6px;
                     Image { y: 13px; width: 20px; height: 20px; source: Now.playing ? Glyph.pause-solid : Glyph.play-solid; colorize: Palette.on-primary; }
                     Text { text: Now.playing ? "Пауза" : "Пуск"; color: Palette.on-primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
@@ -1036,7 +1042,12 @@ export component App inherits EdgeSwipeGuard {
         }
         // Tier 2 Right: Metrolist connected rounded-square pill action group
         HorizontalLayout {
-            x: root.width - 16px - self.preferred-width; y: 37px; height: 34px; spacing: 4px; alignment: end;
+            x: parent.width - 16px - 186px;
+            y: 37px;
+            width: 186px;
+            height: 34px;
+            spacing: 4px;
+            alignment: end;
             Rectangle {
                 width: 34px; height: 34px; border-radius: 10px; background: Palette.container;
                 Image { width: 16px; height: 16px; source: Glyph.list-music; colorize: Palette.fg; }
