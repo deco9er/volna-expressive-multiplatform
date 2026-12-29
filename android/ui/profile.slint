@@ -27,6 +27,12 @@ export global Prof {
     in property <int> spotify-percent: -1;
     in property <string> spotify-result-name;
     in property <bool> spotify-can-play;
+    in-out property <string> hotkey-prev: "Ctrl+Alt+Left";
+    in-out property <string> hotkey-next: "Ctrl+Alt+Right";
+    in-out property <string> hotkey-play: "Ctrl+Alt+Space";
+    in property <string> hotkey-status;
+    callback save-hotkeys(string, string, string);
+    callback reset-hotkeys();
     callback spotify-import(string, string);
     callback spotify-login(string);
     callback spotify-submit-callback(string);
@@ -471,11 +477,44 @@ component SettingsPage inherits Screen {
             SetRow { icons: root.icons; title: "Ограничить 18+"; kind: 1; on: Prof.kids; clicked => { Prof.kids = !Prof.kids; Prof.changed(); } }
             SetRow { icons: root.icons; title: "Добавлять треки в конец плейлиста"; kind: 1; on: Prof.to-end; clicked => { Prof.to-end = !Prof.to-end; Prof.changed(); } }
             SetRow { icons: root.icons; title: "Плавный переход (кроссфейд)"; kind: 1; on: Prof.crossfade; clicked => { Prof.crossfade = !Prof.crossfade; Prof.changed(); } }
-            if Prof.pc: Text {
-                text: "Глобальные клавиши (работают в фоне и трее): Ctrl+Alt+←/→ — переключить трек, Ctrl+Alt+Space — пауза/пуск, также поддерживаются медиаклавиши.";
-                color: Palette.muted;
-                font-size: 12px;
-                wrap: word-wrap;
+            if Prof.pc: VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Глобальные клавиши (работают в фоне и трее; поддерживаются Ctrl, Alt, Shift, Win + стрелки, Space, F1–F24, буквы, цифры, Numpad0–9 и медиаклавиши):";
+                    color: Palette.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                for row in [
+                    {label: "Предыдущий трек", kind: 0},
+                    {label: "Следующий трек", kind: 1},
+                    {label: "Пауза / Пуск", kind: 2}
+                ]: Rectangle {
+                    height: 40px;
+                    Text { x: 2px; width: 150px; height: parent.height; text: row.label; color: Palette.fg; font-size: 13px; vertical-alignment: center; }
+                    Rectangle {
+                        x: 158px; width: max(80px, parent.width - 158px); height: 36px; y: 2px;
+                        border-radius: 10px; background: Palette.container; border-width: 1px; border-color: Palette.outline.with-alpha(0.35);
+                        if row.kind == 0: TextInput { x: 10px; y: 8px; width: parent.width - 20px; height: 20px; text <=> Prof.hotkey-prev; color: Palette.fg; font-size: 13px; single-line: true; }
+                        if row.kind == 1: TextInput { x: 10px; y: 8px; width: parent.width - 20px; height: 20px; text <=> Prof.hotkey-next; color: Palette.fg; font-size: 13px; single-line: true; }
+                        if row.kind == 2: TextInput { x: 10px; y: 8px; width: parent.width - 20px; height: 20px; text <=> Prof.hotkey-play; color: Palette.fg; font-size: 13px; single-line: true; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 38px;
+                    Rectangle {
+                        border-radius: 19px; background: Palette.primary;
+                        Text { text: "Применить клавиши"; color: Palette.on-primary; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        Action { caption: "Применить глобальные клавиши"; activated => { Prof.save-hotkeys(Prof.hotkey-prev, Prof.hotkey-next, Prof.hotkey-play); } }
+                    }
+                    Rectangle {
+                        width: 112px; border-radius: 19px; background: Palette.raised;
+                        Text { text: "Сбросить"; color: Palette.fg; font-size: 13px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                        Action { caption: "Сбросить глобальные клавиши"; activated => { Prof.reset-hotkeys(); } }
+                    }
+                }
+                if Prof.hotkey-status != "": Text { text: Prof.hotkey-status; color: Palette.primary; font-size: 12px; wrap: word-wrap; }
             }
         }
         Section { text: "Инструменты"; }

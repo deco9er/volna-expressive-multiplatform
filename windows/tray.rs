@@ -13,6 +13,8 @@ const ICON: u32 = 1;
 const TRAY: u32 = WM_APP + 0x412;
 const MINIMIZED: u32 = TRAY + 1;
 
+use std::sync::atomic::{AtomicIsize, Ordering};
+
 const HK_PREV: i32 = 1;
 const HK_NEXT: i32 = 2;
 const HK_PLAY: i32 = 3;
@@ -20,19 +22,119 @@ const HK_MEDIA_PREV: i32 = 4;
 const HK_MEDIA_NEXT: i32 = 5;
 const HK_MEDIA_PLAY: i32 = 6;
 
+static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+
+/// Parses strings like `"Ctrl+Alt+Left"`, `"Ctrl+Shift+N"`, `"Alt+F9"`, `"MediaPlay"`.
+pub fn parse_hotkey(raw: &str) -> Option<(u32, u32)> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut mods: u32 = MOD_NOREPEAT;
+    let mut vk: Option<u32> = None;
+    for part in text.split('+').map(str::trim).filter(|p| !p.is_empty()) {
+        let low = part.to_ascii_lowercase();
+        match low.as_str() {
+            "ctrl" | "control" => mods |= MOD_CONTROL,
+            "alt" => mods |= MOD_ALT,
+            "shift" => mods |= MOD_SHIFT,
+            "win" | "meta" | "super" => mods |= MOD_WIN,
+            "left" | "leftarrow" | "←" => vk = Some(VK_LEFT as u32),
+            "right" | "rightarrow" | "→" => vk = Some(VK_RIGHT as u32),
+            "up" | "uparrow" | "↑" => vk = Some(VK_UP as u32),
+            "down" | "downarrow" | "↓" => vk = Some(VK_DOWN as u32),
+            "space" | "spacebar" | "пробел" => vk = Some(VK_SPACE as u32),
+            "enter" | "return" => vk = Some(VK_RETURN as u32),
+            "home" => vk = Some(VK_HOME as u32),
+            "end" => vk = Some(VK_END as u32),
+            "pgup" | "pageup" => vk = Some(VK_PRIOR as u32),
+            "pgdn" | "pagedown" => vk = Some(VK_NEXT as u32),
+            "ins" | "insert" => vk = Some(VK_INSERT as u32),
+            "del" | "delete" => vk = Some(VK_DELETE as u32),
+            "mediaprev" | "prev" => vk = Some(VK_MEDIA_PREV_TRACK as u32),
+            "medianext" | "next" => vk = Some(VK_MEDIA_NEXT_TRACK as u32),
+            "mediaplay" | "playpause" => vk = Some(VK_MEDIA_PLAY_PAUSE as u32),
+            s if s.starts_with("numpad") && s.len() == 7 => {
+                let d = s.as_bytes()[6];
+                if d.is_ascii_digit() {
+                    vk = Some(VK_NUMPAD0 as u32 + (d - b'0') as u32);
+                } else {
+                    return None;
+                }
+            }
+            s if s.starts_with('f') && s.len() <= 3 => {
+                let n = s[1..].parse::<u32>().ok()?;
+                if (1..=24).contains(&n) {
+                    vk = Some(VK_F1 as u32 + (n - 1));
+                } else {
+                    return None;
+                }
+            }
+            s if s.len() == 1 => {
+                let ch = s.as_bytes()[0];
+                if ch.is_ascii_alphanumeric() {
+                    vk = Some(ch.to_ascii_uppercase() as u32);
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some((mods, vk?))
+}
+
+unsafe fn register_user_hotkeys(hwnd: HWND, prev: &str, next: &str, play: &str) -> [bool; 3] {
+    let mut ok = [false; 3];
+    for (i, (id, spec)) in [(HK_PREV, prev), (HK_NEXT, next), (HK_PLAY, play)].into_iter().enumerate() {
+        let _ = UnregisterHotKey(hwnd, id);
+        if let Some((mods, vk)) = parse_hotkey(spec) {
+            ok[i] = RegisterHotKey(hwnd, id, mods, vk) != 0;
+        }
+    }
+    ok
+}
+
+pub fn apply_hotkeys(prev: &str, next: &str, play: &str) -> [bool; 3] {
+    let raw = TRAY_HWND.load(Ordering::SeqCst);
+    if raw == 0 {
+        return [parse_hotkey(prev).is_some(), parse_hotkey(next).is_some(), parse_hotkey(play).is_some()];
+    }
+    unsafe { register_user_hotkeys(raw as HWND, prev, next, play) }
+}
+
 unsafe fn register_hotkeys(hwnd: HWND) {
-    let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-    let _ = RegisterHotKey(hwnd, HK_PREV, mods, VK_LEFT as u32);
-    let _ = RegisterHotKey(hwnd, HK_NEXT, mods, VK_RIGHT as u32);
-    let _ = RegisterHotKey(hwnd, HK_PLAY, mods, VK_SPACE as u32);
+    TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
+    let [prev, next, play] = crate::storage::get_hotkeys();
+    let _ = register_user_hotkeys(hwnd, &prev, &next, &play);
     let _ = RegisterHotKey(hwnd, HK_MEDIA_PREV, MOD_NOREPEAT, VK_MEDIA_PREV_TRACK as u32);
     let _ = RegisterHotKey(hwnd, HK_MEDIA_NEXT, MOD_NOREPEAT, VK_MEDIA_NEXT_TRACK as u32);
     let _ = RegisterHotKey(hwnd, HK_MEDIA_PLAY, MOD_NOREPEAT, VK_MEDIA_PLAY_PAUSE as u32);
 }
 
 unsafe fn unregister_hotkeys(hwnd: HWND) {
+    TRAY_HWND.store(0, Ordering::SeqCst);
     for id in [HK_PREV, HK_NEXT, HK_PLAY, HK_MEDIA_PREV, HK_MEDIA_NEXT, HK_MEDIA_PLAY] {
         let _ = UnregisterHotKey(hwnd, id);
+    }
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::*;
+    #[test]
+    fn parses_custom_global_hotkey_combos() {
+        let (m, k) = parse_hotkey("Ctrl+Alt+Left").unwrap();
+        assert_eq!(m, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT);
+        assert_eq!(k, VK_LEFT as u32);
+        let (m, k) = parse_hotkey("ctrl + shift + f9").unwrap();
+        assert_eq!(m, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT);
+        assert_eq!(k, VK_F9 as u32);
+        let (m, k) = parse_hotkey("Alt+N").unwrap();
+        assert_eq!(m, MOD_ALT | MOD_NOREPEAT);
+        assert_eq!(k, b'N' as u32);
+        assert!(parse_hotkey("").is_none());
+        assert!(parse_hotkey("Ctrl+UnknownKey").is_none());
     }
 }
 

@@ -674,6 +674,42 @@ fn bind_player(ui: &App, player: &Player, sleep: &Rc<RefCell<SleepTimer>>) {
         p_wave.send(Cmd::TuneWave(seeds));
     });
     let prof = ui.global::<Prof>();
+    #[cfg(windows)]
+    {
+        let [hk_prev, hk_next, hk_play] = storage::get_hotkeys();
+        prof.set_hotkey_prev(hk_prev.into());
+        prof.set_hotkey_next(hk_next.into());
+        prof.set_hotkey_play(hk_play.into());
+        let weak_hk = ui.as_weak();
+        prof.on_save_hotkeys(move |prev, next, play| {
+            let Some(ui) = weak_hk.upgrade() else { return };
+            let prof = ui.global::<Prof>();
+            let (p, n, pl) = (prev.trim().to_string(), next.trim().to_string(), play.trim().to_string());
+            let [ok_p, ok_n, ok_pl] = tray::apply_hotkeys(&p, &n, &pl);
+            storage::set_hotkeys(&p, &n, &pl);
+            let mut failed = Vec::new();
+            if !ok_p { failed.push("Предыдущий"); }
+            if !ok_n { failed.push("Следующий"); }
+            if !ok_pl { failed.push("Пауза/Пуск"); }
+            if failed.is_empty() {
+                prof.set_hotkey_status("Клавиши сохранены и применены!".into());
+            } else {
+                prof.set_hotkey_status(format!("Не удалось назначить (неверный формат или заняты): {}", failed.join(", ")).into());
+            }
+        });
+        let weak_rst = ui.as_weak();
+        prof.on_reset_hotkeys(move || {
+            let Some(ui) = weak_rst.upgrade() else { return };
+            let prof = ui.global::<Prof>();
+            let [p, n, pl] = storage::DEFAULT_HOTKEYS;
+            prof.set_hotkey_prev(p.into());
+            prof.set_hotkey_next(n.into());
+            prof.set_hotkey_play(pl.into());
+            storage::set_hotkeys(p, n, pl);
+            let _ = tray::apply_hotkeys(p, n, pl);
+            prof.set_hotkey_status("Сброшено на Ctrl+Alt+Left / Right / Space.".into());
+        });
+    }
     let spotify_pkce: Arc<std::sync::Mutex<Option<spotify::PkceSession>>> = Default::default();
     let spotify_token: Arc<std::sync::Mutex<Option<String>>> = Default::default();
     let (weak_login, pkce_login, tok_login) = (ui.as_weak(), spotify_pkce.clone(), spotify_token.clone());
