@@ -18,7 +18,8 @@ use super::Res;
 mod session;
 pub(crate) use session::{Change, Event, Session, Update};
 
-const APP: &str = "Волна Expensive";
+// Must stay pure ASCII because it is embedded in the Sec-WebSocket-Protocol HTTP header.
+const APP: &str = "Volna Expensive";
 const DEVICE: (&str, u8) = if cfg!(target_os = "android") { ("ANDROID", 2) } else { ("WEB_DESKTOP", 9) };
 
 const REDIRECT: &str = "wss://ynison.music.yandex.ru/redirector.YnisonRedirectService/GetRedirectToYnison";
