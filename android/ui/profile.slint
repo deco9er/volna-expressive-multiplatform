@@ -471,6 +471,12 @@ component SettingsPage inherits Screen {
             SetRow { icons: root.icons; title: "Ограничить 18+"; kind: 1; on: Prof.kids; clicked => { Prof.kids = !Prof.kids; Prof.changed(); } }
             SetRow { icons: root.icons; title: "Добавлять треки в конец плейлиста"; kind: 1; on: Prof.to-end; clicked => { Prof.to-end = !Prof.to-end; Prof.changed(); } }
             SetRow { icons: root.icons; title: "Плавный переход (кроссфейд)"; kind: 1; on: Prof.crossfade; clicked => { Prof.crossfade = !Prof.crossfade; Prof.changed(); } }
+            if Prof.pc: Text {
+                text: "Глобальные клавиши (работают в фоне и трее): Ctrl+Alt+←/→ — переключить трек, Ctrl+Alt+Space — пауза/пуск, также поддерживаются медиаклавиши.";
+                color: Palette.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
         }
         Section { text: "Инструменты"; }
         SetRow {
