@@ -190,7 +190,8 @@ pub fn track_changed(track: Option<&Track>) {
         image(s, t.cover.as_ref(), cover_px, Pic::CoverBig);
         image(s, first.and_then(|a| a.cover.as_ref()), px(52.0), Pic::Avatar);
 
-        if t.lyrics {
+        // Always attempt fetching lyrics: Yandex occasionally omits the metadata flag even when lyrics exist.
+        {
             let (api, id) = (s.api.clone(), t.id.clone());
             std::thread::spawn(move || {
                 let res = api.lyrics(&id).map(Some).or_else(|e| {

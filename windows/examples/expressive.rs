@@ -6,27 +6,19 @@ use std::{path::{Path, PathBuf}, time::Duration};
 mod local_identity;
 slint::include_modules!();
 
-// name, theme, width, height, has track, playing, liked, player open
-type Shot = (&'static str, i32, f32, f32, bool, bool, bool, bool);
-const SHOTS: [Shot; 17] = [
-    ("start", 2, 390., 844., false, false, false, false),
-    ("home-playing", 2, 390., 844., true, true, true, false),
-    ("home-paused", 3, 390., 844., true, false, false, false),
-    ("home-light", 7, 390., 844., true, true, false, false),
-    ("desktop", 14, 1040., 720., true, true, true, false),
-    ("start-desktop", 9, 1040., 720., false, false, false, false),
-    ("compact", 4, 720., 400., true, true, false, false),
-    ("home-small", 6, 320., 600., true, true, false, false),
-    ("home-glass", 8, 390., 844., true, true, true, false),
-    // The player stays open from here on.
-    ("player-playing", 2, 390., 844., true, true, true, true),
-    ("player-light", 7, 390., 844., true, false, false, true),
-    ("queue", 7, 390., 844., true, true, false, true),
-    ("lyrics-full", 7, 390., 844., true, true, false, true),
-    ("actions", 7, 390., 844., true, true, false, true),
-    ("lyrics-inline", 7, 390., 844., true, true, false, true),
-    ("player-small", 5, 320., 640., true, true, false, true),
-    ("player-desktop", 14, 1040., 720., true, true, false, true),
+// name, theme, width, height, has track, playing, liked, player open, prof screen
+type Shot = (&'static str, i32, f32, f32, bool, bool, bool, bool, i32);
+const SHOTS: [Shot; 10] = [
+    ("desktop-sidebar-md3-dark", 14, 1200., 760., true, true, true, false, 0),
+    ("desktop-sidebar-md3-light", 7, 1200., 760., true, true, false, false, 0),
+    ("desktop-sidebar-ocean", 4, 1200., 760., true, true, false, false, 0),
+    ("desktop-spotify-import", 14, 1200., 760., true, true, true, false, 5),
+    ("mobile-dock-md3-dark", 14, 390., 844., true, true, true, false, 0),
+    ("mobile-dock-md3-light", 7, 390., 844., true, true, false, false, 0),
+    ("mobile-spotify-import", 14, 390., 844., true, true, true, false, 5),
+    ("settings-md3-dark-mobile", 14, 390., 844., true, true, true, false, 2),
+    ("settings-desktop-md3-dark", 14, 1200., 760., true, true, true, false, 2),
+    ("mobile-home-quartz", 2, 390., 844., true, true, true, false, 0),
 ];
 
 // Taps that lead to a screen, the way a listener gets there.
@@ -43,12 +35,20 @@ fn taps(name: &str) -> &'static [(f32, f32)] {
 }
 
 fn apply(ui: &App, shot: &Shot, covers: &[Image]) {
-    let &(name, theme, w, h, track, playing, liked, _) = shot;
+    let &(name, theme, w, h, track, playing, liked, _, prof_screen) = shot;
     ui.window().set_size(slint::LogicalSize::new(w, h));
     ui.set_expressive_theme(theme);
+    ui.global::<Prof>().set_pc(w >= 680.);
+    ui.global::<Prof>().set_screen(prof_screen);
     let now = ui.global::<Now>();
     now.set_has_track(track);
-    let (i, title, artist) = match theme { 7 => (1, "Длинная дорога домой", "Маяк"), 3 | 5 => (2, "Полный вперёд", "Сборная двора"), 14 | 9 => (3, "Внутренний двор", "Лида Орлова"), _ => (0, "Огни моста", "Кварталы") };
+    let (i, title, artist) = match theme {
+        7 | 10 | 12 => (1, "Длинная дорога домой", "Маяк"),
+        3 | 5 => (2, "Полный вперёд", "Сборная двора"),
+        14 | 9 | 13 => (3, "Внутренний двор", "Лида Орлова"),
+        4 | 8 | 11 => (4, "Северный ветер", "Кварталы"),
+        _ => (0, "Огни моста", "Кварталы"),
+    };
     now.set_cover(covers[i].clone());
     now.set_cover_big(covers[i].clone());
     now.set_title(title.into());

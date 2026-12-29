@@ -12,10 +12,19 @@ import { Glyph } from "../../ui/expressive/assets.slint";
 
 export global Prof {
     in property <bool> pc;
-    // 0 закрыт, 1 профиль, 2 настройки, 3 качество звука, 4 эквалайзер.
+    // 0 закрыт, 1 профиль, 2 настройки, 3 качество звука, 4 эквалайзер, 5 импорт из Spotify.
     in-out property <int> screen;
     in-out property <bool> about-open;
     in-out property <bool> logout-open;
+    in-out property <string> spotify-input;
+    in-out property <string> spotify-title;
+    in property <string> spotify-status;
+    in property <bool> spotify-busy;
+    in property <int> spotify-percent: -1;
+    in property <string> spotify-result-name;
+    in property <bool> spotify-can-play;
+    callback spotify-import(string, string);
+    callback spotify-play-result();
     in property <string> name;
     in property <string> login;
     in property <image> avatar;
@@ -250,6 +259,13 @@ component ProfilePage inherits Screen {
         Section { text: "Приложение"; }
         SetRow { icons: root.icons; title: "Настройки"; text: "Оформление, звук и рекомендации"; clicked => { Prof.settings-from-profile = !Prof.profile-from-settings; Prof.profile-from-settings = false; Prof.screen = 2; } }
         SetRow { icons: root.icons; title: "Написать в поддержку"; kind: 2; clicked => { Prof.link("support"); } }
+        Section { text: "Инструменты"; }
+        SetRow {
+            icons: root.icons;
+            title: "Импорт из Spotify";
+            text: "Плейлисты, альбомы или список треков → в Волну";
+            clicked => { Prof.screen = 5; }
+        }
         Section { text: "Аккаунт"; }
         SetRow { icons: root.icons; title: "Изменить портрет и имя"; kind: 2; clicked => { Prof.link("account"); } }
         SetRow { icons: root.icons; title: "Управлять подпиской"; kind: 2; clicked => { Prof.link("plus"); } }
@@ -267,27 +283,70 @@ component SettingsPage inherits Screen {
     col := VerticalLayout {
         alignment: start;
         Section { text: "Оформление"; }
-        Text { text: "Тема: " + Palette.name; color: Palette.fg; font-size: 15px; font-weight: 600; height: 25px; }
-        theme-grid := Rectangle {
+        Text { text: "Тема: " + Palette.name + " · " + Palette.category; color: Palette.fg; font-size: 15px; font-weight: 600; height: 26px; overflow: elide; }
+        Text { text: "MD3 и Monet"; color: Palette.muted; font-size: 12px; font-weight: 600; height: 22px; }
+        md3-grid := Rectangle {
             property <int> columns: self.width < 280px ? 1 : 2;
-            property <length> cell-height: 48px;
-            height: (self.columns == 2 ? 3 : 5)*self.cell-height;
+            property <length> cell-height: 52px;
+            height: (self.columns == 2 ? 2 : 4)*self.cell-height;
             for item[i] in [
-                {id:14,name:"MD3 · Тёмная",swatch:#d0bcff},{id:7,name:"MD3 · Светлая",swatch:#73538d},
-                {id:11,name:"Monet · Тёмная",swatch:Palette.monet-dark[3]},{id:12,name:"Monet · Светлая",swatch:Palette.monet-light[3]},
-                {id:9,name:"Чёрная",swatch:#111112}
+                {id:14,name:"MD3 · Тёмная",swatch:#d0bcff,shade:#141218,check:#381e72},
+                {id:7,name:"MD3 · Светлая",swatch:#6750a4,shade:#fef7ff,check:#ffffff},
+                {id:11,name:"Monet · Тёмная",swatch:Palette.monet-dark[3],shade:Palette.monet-dark[0],check:Palette.monet-dark[4]},
+                {id:12,name:"Monet · Светлая",swatch:Palette.monet-light[3],shade:Palette.monet-light[0],check:Palette.monet-light[4]}
             ]: Rectangle {
-                x: mod(i,theme-grid.columns)*(theme-grid.width + 6px)/theme-grid.columns;
-                y: floor(i/theme-grid.columns)*theme-grid.cell-height;
-                width: (theme-grid.width - (theme-grid.columns - 1)*6px)/theme-grid.columns;
-                height: theme-grid.cell-height - 4px; border-radius: 14px;
-                background: Palette.index == item.id ? Palette.raised : Palette.container.with-alpha(0.55);
-                border-width: Palette.index == item.id ? 1px : 0px; border-color: Palette.primary;
-                Rectangle { x: 8px; width: 18px; height: 18px; border-radius: 9px; background: item.swatch; }
-                Text { x: 34px; width: max(1px,parent.width - 39px); height: parent.height; vertical-alignment: center; text: item.name; font-size: 13px; wrap: word-wrap; color: Palette.fg; }
+                x: mod(i,md3-grid.columns)*(md3-grid.width + 6px)/md3-grid.columns;
+                y: floor(i/md3-grid.columns)*md3-grid.cell-height;
+                width: (md3-grid.width - (md3-grid.columns - 1)*6px)/md3-grid.columns;
+                height: md3-grid.cell-height - 6px; border-radius: 15px;
+                background: Palette.index == item.id ? Palette.raised : Palette.container.with-alpha(0.60);
+                border-width: Palette.index == item.id ? 1.5px : 1px;
+                border-color: Palette.index == item.id ? Palette.primary : Palette.outline.with-alpha(0.22);
+                Rectangle {
+                    x: 10px; width: 24px; height: 24px; border-radius: 12px; clip: true; background: item.swatch;
+                    if Palette.index != item.id: Rectangle { x: 0px; y: 15px; width: parent.width; height: 9px; background: item.shade; }
+                    if Palette.index == item.id: Path { x: 4px; y: 4px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: item.check; stroke-width: 2.6px; }
+                }
+                Text { x: 42px; width: max(1px,parent.width - 48px); height: parent.height; vertical-alignment: center; text: item.name; font-size: 13px; font-weight: Palette.index == item.id ? 650 : 500; wrap: word-wrap; color: Palette.fg; }
                 Action { caption: item.name; selectable: true; selected: Palette.index == item.id; activated => { root.choose-theme(item.id); } }
             }
         }
+        Rectangle { height: 6px; }
+        Text { text: "Обычные темы"; color: Palette.muted; font-size: 12px; font-weight: 600; height: 22px; }
+        classic-grid := Rectangle {
+            property <int> columns: self.width < 280px ? 1 : 2;
+            property <length> cell-height: 48px;
+            height: (self.columns == 2 ? 5 : 10)*self.cell-height;
+            for item[i] in [
+                {id:0,name:"Сирень",swatch:#d7a4ef,shade:#281f30,check:#2a1236},
+                {id:1,name:"Черника",swatch:#b9c3ff,shade:#202437,check:#14214d},
+                {id:2,name:"Розовый кварц",swatch:#ffb1d2,shade:#352130,check:#45122e},
+                {id:3,name:"Лес",swatch:#a9d1a6,shade:#1e2f26,check:#122e19},
+                {id:4,name:"Океан",swatch:#8bd4df,shade:#1d333a,check:#0d323b},
+                {id:5,name:"Янтарь",swatch:#f2c185,shade:#33281c,check:#3b2310},
+                {id:6,name:"Графит",swatch:#dadce2,shade:#27272c,check:#202024},
+                {id:8,name:"Стекло",swatch:#d6e5ff,shade:#242e3b,check:#132333},
+                {id:9,name:"Чёрная",swatch:#1b1b1d,shade:#000000,check:#f5f5f5},
+                {id:10,name:"Paper · Светлая",swatch:#eceae3,shade:#f7f6f2,check:#1b1b1d}
+            ]: Rectangle {
+                x: mod(i,classic-grid.columns)*(classic-grid.width + 6px)/classic-grid.columns;
+                y: floor(i/classic-grid.columns)*classic-grid.cell-height;
+                width: (classic-grid.width - (classic-grid.columns - 1)*6px)/classic-grid.columns;
+                height: classic-grid.cell-height - 5px; border-radius: 14px;
+                background: Palette.index == item.id ? Palette.raised : Palette.container.with-alpha(0.55);
+                border-width: Palette.index == item.id ? 1.5px : 1px;
+                border-color: Palette.index == item.id ? Palette.primary : Palette.outline.with-alpha(0.18);
+                Rectangle {
+                    x: 10px; width: 22px; height: 22px; border-radius: 11px; clip: true; background: item.swatch;
+                    border-width: item.id == 9 || item.id == 10 ? 1px : 0px; border-color: Palette.outline.with-alpha(0.45);
+                    if Palette.index != item.id: Rectangle { x: 0px; y: 14px; width: parent.width; height: 8px; background: item.shade; }
+                    if Palette.index == item.id: Path { x: 3px; y: 3px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: item.check; stroke-width: 2.6px; }
+                }
+                Text { x: 40px; width: max(1px,parent.width - 45px); height: parent.height; vertical-alignment: center; text: item.name; font-size: 13px; font-weight: Palette.index == item.id ? 650 : 500; wrap: word-wrap; color: Palette.fg; }
+                Action { caption: item.name; selectable: true; selected: Palette.index == item.id; activated => { root.choose-theme(item.id); } }
+            }
+        }
+        Rectangle { height: 6px; }
         Rectangle {
             height:58px; border-radius:18px; background:#19191c;
             border-width:Palette.deco ? 2px : 1px; border-color:Palette.deco ? #ffffff : #515155;
@@ -437,6 +496,13 @@ component SettingsPage inherits Screen {
                 Prof.changed();
             }
         }
+        Section { text: "Инструменты"; }
+        SetRow {
+            icons: root.icons;
+            title: "Импорт из Spotify";
+            text: "Плейлисты, альбомы или список треков → в Волну";
+            clicked => { Prof.screen = 5; }
+        }
         Section { text: "Аккаунт"; }
         SetRow { icons: root.icons; title: "Профиль"; text: Prof.name; clicked => {
             Prof.profile-from-settings = !Prof.settings-from-profile;
@@ -553,6 +619,141 @@ component EqPage inherits Screen {
     }
 }
 
+component SpotifyImportPage inherits Screen {
+    title: "Импорт из Spotify";
+    back => { Prof.back(); }
+    content-height: col.preferred-height + 24px;
+    col := VerticalLayout {
+        alignment: start;
+        spacing: 12px;
+        Text {
+            text: "Вставьте публичную ссылку Spotify (плейлист, альбом, трек), URI spotify:playlist:... или список треков по строкам (Исполнитель — Название).";
+            color: Palette.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Text { text: "Ссылка или список треков"; color: Palette.fg; font-size: 14px; font-weight: 600; }
+        Rectangle {
+            height: 128px;
+            border-radius: 16px;
+            background: Palette.container;
+            border-width: 1px;
+            border-color: Palette.outline.with-alpha(0.35);
+            src-input := TextInput {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: parent.height - 24px;
+                text <=> Prof.spotify-input;
+                color: Palette.fg;
+                font-size: 14px;
+                wrap: word-wrap;
+                single-line: false;
+            }
+            if Prof.spotify-input == "": Text {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                text: "https://open.spotify.com/playlist/...\nили:\nRadiohead — Creep\nDaft Punk — One More Time";
+                color: Palette.muted.with-alpha(0.65);
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        Text { text: "Название плейлиста (необязательно)"; color: Palette.fg; font-size: 14px; font-weight: 600; }
+        Rectangle {
+            height: 46px;
+            border-radius: 14px;
+            background: Palette.container;
+            border-width: 1px;
+            border-color: Palette.outline.with-alpha(0.35);
+            title-input := TextInput {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: parent.height - 24px;
+                text <=> Prof.spotify-title;
+                color: Palette.fg;
+                font-size: 14px;
+                single-line: true;
+            }
+            if Prof.spotify-title == "": Text {
+                x: 14px;
+                y: 13px;
+                text: "Возьмётся из Spotify, если оставить пустым";
+                color: Palette.muted.with-alpha(0.65);
+                font-size: 13px;
+            }
+        }
+        Rectangle {
+            height: 50px;
+            border-radius: 25px;
+            background: Prof.spotify-busy ? Palette.raised : Palette.primary;
+            opacity: Prof.spotify-busy ? 0.72 : 1;
+            Text {
+                text: Prof.spotify-busy ? "Импортируем…" : "Импортировать в Волну";
+                color: Prof.spotify-busy ? Palette.fg : Palette.on-primary;
+                font-size: 15px;
+                font-weight: 650;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Action {
+                caption: "Импортировать в Волну";
+                available: !Prof.spotify-busy;
+                activated => { Prof.spotify-import(Prof.spotify-input, Prof.spotify-title); }
+            }
+        }
+        if Prof.spotify-percent >= 0: Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: Palette.raised;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(Prof.spotify-percent / 100.0, 0, 1);
+                height: parent.height;
+                border-radius: 4px;
+                background: Palette.primary;
+                animate width { duration: Palette.motion ? 120ms : 0ms; }
+            }
+        }
+        if Prof.spotify-status != "": Text {
+            text: Prof.spotify-status;
+            color: Palette.fg;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if Prof.spotify-can-play: Rectangle {
+            height: 46px;
+            border-radius: 23px;
+            background: Palette.raised;
+            border-width: 1px;
+            border-color: Palette.primary;
+            Text {
+                text: "Открыть и слушать: " + Prof.spotify-result-name;
+                color: Palette.fg;
+                font-size: 14px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Action {
+                caption: "Открыть импортированный плейлист";
+                activated => { Prof.spotify-play-result(); }
+            }
+        }
+        Section { text: "Подсказка"; }
+        Text {
+            text: "Для публичных плейлистов и радио Spotify достаточно ссылки. Приватные плейлисты и «Любимые треки» можно перенести, вставив текстовый список треков.";
+            color: Palette.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
 export component ProfileScreens inherits Rectangle {
     callback choose-theme(int);
     in property <Icons> icons;
@@ -572,6 +773,9 @@ export component ProfileScreens inherits Rectangle {
     }
     if Prof.screen == 4: EqPage {
         icons: root.icons;
+        bottom: root.bottom;
+    }
+    if Prof.screen == 5: SpotifyImportPage {
         bottom: root.bottom;
     }
 }

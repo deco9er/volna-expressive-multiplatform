@@ -85,53 +85,133 @@ component PillButton inherits Rectangle {
     }
 }
 
-/// Строки текста песни: поющаяся держится на высоте `anchor`, остальные тусклые.
+/// Строки текста песни: поддерживают ручную прокрутку (свайп/колесо) и автоследование за текущей строкой.
 component LyricsLines inherits Rectangle {
     in property <length> font-size;
     in property <length> anchor;
     in property <length> gap;
-    // Спетые строки: в окошке на месте обложки их не видно, на весь экран — тусклые.
     in property <bool> show-past: true;
+    in property <bool> interactive-scroll: true;
     property <length> target;
+    property <bool> manual-scroll;
+    property <int> last-auto-lyric: -1;
     appear := Entrance { }
     opacity: appear.amount;
     clip: true;
-    lines := VerticalLayout {
-        y: root.anchor - root.target;
-        animate y {
-            duration: Palette.motion && appear.amount > 0.9 ? 420ms : 0ms;
-            easing: cubic-bezier(0.25,0.12,0.18,1);
+
+    Timer {
+        interval: 4500ms;
+        running: root.manual-scroll && root.interactive-scroll;
+        triggered => {
+            root.manual-scroll = false;
+            root.scroll-to-target();
         }
+    }
+
+    function scroll-to-target() {
+        if !root.manual-scroll {
+            let max-scroll = max(0px, flick.content-height - flick.height);
+            flick.content-y = -clamp(root.target - root.anchor, 0px, max-scroll);
+        }
+    }
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
         width: root.width;
-        height: self.preferred-height;
-        alignment: start;
-        spacing: root.gap;
-        for line[i] in Now.lyrics: lyric-row := Text {
-            accessible-role: button;
-            accessible-label: line;
-            accessible-action-default => { Now.seek-lyric(i, Now.track-revision); }
-            TouchArea { clicked => { Now.seek-lyric(i, Now.track-revision); } }
-            property <bool> active: i == Now.lyric;
-            text: line;
-            wrap: word-wrap;
-            horizontal-alignment: center;
-            font-family: "Google Sans";
-            font-weight: 700;
-            font-size: root.font-size;
-            color: Now.lyric < 0 || self.active ? Palette.fg : i < Now.lyric && !root.show-past ? transparent : Palette.muted.with-alpha(0.78);
-            animate color { duration: Palette.motion ? 355ms : 0ms; easing:ease-in-out; }
-            opacity: self.active ? 1 : 0.74;
-            animate opacity { duration: Palette.motion ? 320ms : 0ms; easing:ease-in-out; }
-            changed y => { if self.active { root.target = self.y; } }
-            init => {
-                if self.active {
-                    root.target = self.y;
+        height: root.height;
+        interactive: root.interactive-scroll;
+        content-width: self.width;
+        content-height: max(self.height, lines.preferred-height + root.anchor + 140px);
+        flicked => {
+            if root.interactive-scroll {
+                root.manual-scroll = true;
+            }
+        }
+        lines := VerticalLayout {
+            x: 0px;
+            y: root.anchor;
+            width: flick.width;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: root.gap;
+            for line[i] in Now.lyrics: lyric-row := Rectangle {
+                property <bool> active: i == Now.lyric;
+                height: txt.preferred-height + 6px;
+                txt := Text {
+                    x: 4px;
+                    y: 3px;
+                    width: parent.width - 8px;
+                    text: line;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-family: "Google Sans";
+                    font-weight: self.active ? 750 : 650;
+                    property <bool> active: lyric-row.active;
+                    font-size: root.font-size;
+                    color: Now.lyric < 0 || lyric-row.active ? Palette.fg : i < Now.lyric && !root.show-past ? transparent : Palette.muted.with-alpha(0.72);
+                    animate color { duration: Palette.motion ? 280ms : 0ms; easing: ease-in-out; }
+                    opacity: lyric-row.active ? 1 : 0.72;
+                    animate opacity { duration: Palette.motion ? 260ms : 0ms; easing: ease-in-out; }
+                }
+                accessible-role: button;
+                accessible-label: line;
+                accessible-action-default => {
+                    root.manual-scroll = false;
+                    Now.seek-lyric(i, Now.track-revision);
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.manual-scroll = false;
+                        Now.seek-lyric(i, Now.track-revision);
+                    }
+                }
+                changed y => {
+                    if self.active {
+                        root.target = self.y;
+                        root.scroll-to-target();
+                    }
+                }
+                init => {
+                    if self.active {
+                        root.target = self.y;
+                        root.scroll-to-target();
+                    }
+                }
+                changed active => {
+                    if self.active {
+                        root.target = self.y;
+                        if i != root.last-auto-lyric {
+                            root.last-auto-lyric = i;
+                            root.scroll-to-target();
+                        }
+                    }
                 }
             }
-            changed active => {
-                if self.active {
-                    root.target = self.y;
-                }
+        }
+    }
+
+    if root.manual-scroll && Now.lyric >= 0 && root.interactive-scroll: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - 52px;
+        width: snap-txt.preferred-width + 32px;
+        height: 36px;
+        border-radius: 18px;
+        background: Palette.primary;
+        snap-txt := Text {
+            text: "К текущей строке";
+            color: Palette.on-primary;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.manual-scroll = false;
+                root.scroll-to-target();
             }
         }
     }
@@ -655,18 +735,21 @@ export component Player inherits Rectangle {
             text: Now.has-lyrics ? "Загружаем текст…" : "Текст для этой песни недоступен";
             wrap:word-wrap; color:Palette.muted; horizontal-alignment:center; vertical-alignment:center;
         }
-        if Now.lyric < 0 && Now.lyrics.length > 0: Flickable {
+        if Now.lyric < 0 && Now.lyrics.length > 0: plain-flick := Flickable {
             plain := Entrance { identity: Now.track-revision; }
             opacity: plain.amount;
             x: (root.width - self.width) / 2;
             y: root.lyrics-y;
             width: root.lyrics-width;
             height: max(0px, root.height - self.y - 112px);
-            VerticalLayout {
+            content-width: self.width;
+            content-height: max(self.height, plain-col.preferred-height + 48px);
+            plain-col := VerticalLayout {
+                width: plain-flick.width;
                 alignment: start;
                 spacing: 16px;
                 padding-top: root.split ? 36px : 96px;
-                padding-bottom: 32px;
+                padding-bottom: 48px;
                 for line in Now.lyrics: Text {
                     text: line;
                     wrap: word-wrap;

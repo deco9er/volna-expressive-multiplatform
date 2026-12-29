@@ -1848,7 +1848,8 @@ fn playlist_header_toggles_only_its_own_queue() {
     let track = api::parse_track(&serde_json::json!({"id": 7, "title": "track"})).unwrap();
     let mut page = PageData::new("Плейлист", vec![Block::tracks("", vec![track.clone()])]);
     page.entity = Entity::Playlist("10".into(), "2".into());
-    let mut now = Shared { track: Some(track), ..Default::default() };
+    let mut now = Shared::default();
+    now.track = Some(track);
     for (kind, id, expected) in [
         (ListKind::Playlist, "10:2", true),
         (ListKind::Playlist, "11:2", false),

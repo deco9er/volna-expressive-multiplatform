@@ -22,6 +22,7 @@ mod local_identity;
 mod pages;
 mod profile;
 mod screen_policy;
+mod spotify;
 #[cfg(target_os = "android")]
 mod sys;
 #[cfg(windows)]
@@ -221,9 +222,7 @@ fn run() -> Result<(), slint::PlatformError> {
     ui.set_foreground_active(SCREEN.with(|screen| screen.borrow().foreground));
     refresh_monet_colors(&ui);
     ui.set_expressive_theme(match storage::get_theme() {
-        id @ (7 | 11..=14) => id,
-        10 => 7,
-        9 => 9,
+        id @ 0..=14 => id,
         _ => 14,
     });
     ui.on_particle_background_changed(|enabled| {
@@ -631,6 +630,138 @@ fn commit_seek_fraction(ui: &App, player: &Player, fraction: f32, revision: &str
 
 /// Кнопки плеера, шторок и плашки волны.
 fn bind_player(ui: &App, player: &Player, sleep: &Rc<RefCell<SleepTimer>>) {
+    let p_wave = player.clone();
+    ui.on_wave_filter_changed(move |mood, lang| {
+        let mut seeds = Vec::new();
+        if !mood.is_empty() { seeds.push(mood.to_string()); }
+        if !lang.is_empty() { seeds.push(lang.to_string()); }
+        p_wave.send(Cmd::TuneWave(seeds));
+    });
+    let spotify_last: Arc<std::sync::Mutex<Option<(String, api::Playlist)>>> = Default::default();
+    let prof = ui.global::<Prof>();
+    let (weak_sp, p_sp, last_sp) = (ui.as_weak(), player.clone(), spotify_last.clone());
+    prof.on_spotify_import(move |raw_input, raw_title| {
+        let Some(ui) = weak_sp.upgrade() else { return };
+        let prof = ui.global::<Prof>();
+        if prof.get_spotify_busy() { return; }
+        let input = raw_input.trim().to_string();
+        if input.is_empty() {
+            prof.set_spotify_status("Вставьте ссылку Spotify или список треков.".into());
+            return;
+        }
+        let Some(api) = now::api() else {
+            prof.set_spotify_status("Сначала войдите в аккаунт Яндекс Музыки.".into());
+            return;
+        };
+        let uid = p_sp.state().uid;
+        if uid.trim().is_empty() {
+            prof.set_spotify_status("Сначала войдите в аккаунт Яндекс Музыки.".into());
+            return;
+        }
+        let title_override = raw_title.trim().to_string();
+        prof.set_spotify_busy(true);
+        prof.set_spotify_can_play(false);
+        prof.set_spotify_percent(0);
+        prof.set_spotify_status("Читаем список треков…".into());
+        let (weak_bg, last_bg) = (weak_sp.clone(), last_sp.clone());
+        let uid_bg = uid.clone();
+        std::thread::spawn(move || {
+            let loaded = if let Some((kind, id)) = spotify::parse_spotify_target(&input) {
+                spotify::fetch_spotify_embed(&kind, &id)
+            } else {
+                let entries = spotify::parse_text_tracks(&input);
+                if entries.is_empty() {
+                    Err("Не удалось распознать ссылку Spotify или треки.".into())
+                } else {
+                    Ok(("Импорт из Spotify".to_string(), entries))
+                }
+            };
+            let (found_name, entries) = match loaded {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak_bg.upgrade() {
+                            let prof = ui.global::<Prof>();
+                            prof.set_spotify_busy(false);
+                            prof.set_spotify_percent(-1);
+                            prof.set_spotify_status(e.into());
+                        }
+                    });
+                    return;
+                }
+            };
+            let final_title = if title_override.is_empty() { found_name } else { title_override };
+            let weak_prog = weak_bg.clone();
+            let res = spotify::import_to_yandex(&api, &uid_bg, &final_title, &entries, move |done, total, query| {
+                let pct = ((done as f32 / total.max(1) as f32) * 100.0).round() as i32;
+                let msg = format!("Поиск {done}/{total}: {query}");
+                let weak_u = weak_prog.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak_u.upgrade() {
+                        let prof = ui.global::<Prof>();
+                        prof.set_spotify_percent(pct);
+                        prof.set_spotify_status(msg.into());
+                    }
+                });
+            });
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak_bg.upgrade() else { return };
+                let prof = ui.global::<Prof>();
+                prof.set_spotify_busy(false);
+                match res {
+                    Ok(done) => {
+                        now::reload_playlists();
+                        let name = done.playlist.title.clone();
+                        let summary = if done.missed.is_empty() {
+                            format!("Готово! Перенесено {} из {} треков в «{}».", done.matched, done.total, name)
+                        } else {
+                            format!("Готово! Перенесено {} из {} треков в «{}». Не найдено: {}.", done.matched, done.total, name, done.missed.len())
+                        };
+                        prof.set_spotify_percent(100);
+                        prof.set_spotify_status(summary.into());
+                        prof.set_spotify_result_name(name.into());
+                        prof.set_spotify_can_play(true);
+                        *last_bg.lock().unwrap() = Some((uid_bg, done.playlist));
+                    }
+                    Err(e) => {
+                        prof.set_spotify_percent(-1);
+                        prof.set_spotify_status(format!("Ошибка импорта: {e}").into());
+                    }
+                }
+            });
+        });
+    });
+    let (weak_play, p_play, last_play) = (ui.as_weak(), player.clone(), spotify_last);
+    prof.on_spotify_play_result(move || {
+        let Some((uid, pl)) = last_play.lock().unwrap().clone() else { return };
+        let Some(api) = now::api() else { return };
+        let (weak_u, p_u) = (weak_play.clone(), p_play.clone());
+        let (kind, title) = (pl.kind.clone(), pl.title.clone());
+        std::thread::spawn(move || {
+            match api.playlist(&uid, &kind) {
+                Ok((_, tracks)) if !tracks.is_empty() => {
+                    let source = yamusic_core::player::Source::List {
+                        kind: yamusic_core::player::ListKind::Playlist,
+                        id: format!("{uid}:{kind}"),
+                        title,
+                    };
+                    p_u.send(Cmd::PlayList {
+                        source,
+                        tracks,
+                        start: 0,
+                        after: yamusic_core::player::After::Loop,
+                    });
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak_u.upgrade() {
+                            ui.global::<Prof>().set_screen(0);
+                        }
+                    });
+                }
+                Ok(_) => toast("Плейлист пока пуст"),
+                Err(e) => toast(format!("Не удалось открыть плейлист: {e}")),
+            }
+        });
+    });
     let now = ui.global::<Now>();
     let weak = ui.as_weak();
     now.on_seek_lyric(move |index, revision| {
