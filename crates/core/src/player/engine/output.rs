@@ -188,7 +188,7 @@ impl Engine {
         let pos = self.pos();
         let playing = self.loaded
             && !self.paused
-            && self.current_buf.as_ref().is_some_and(|b| b.done())
+            && self.current_buf.as_ref().is_some_and(|b| b.done() && b.error().is_none())
             && self.sink().is_some_and(|s| !s.empty());
         if !playing || pos != self.stall.0 {
             self.stall = (pos, Instant::now());

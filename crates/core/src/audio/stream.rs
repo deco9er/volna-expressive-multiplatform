@@ -10,7 +10,7 @@ use reqwest::blocking::Response;
 
 /// Сколько ждать следующих байтов, прежде чем считать загрузку оборвавшейся. Дольше, чем
 /// загрузчик тратит на все попытки переподключиться.
-const STALL: Duration = Duration::from_secs(90);
+const STALL: Duration = Duration::from_secs(60);
 
 /// Сколько раз подряд переподключаться, если байты после этого так и не пошли.
 const RETRIES: u32 = 4;

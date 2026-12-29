@@ -20,11 +20,13 @@ import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 /** Плеер в шторке и на экране блокировки. Пока играет музыка, держит процесс на переднем плане. */
@@ -72,6 +74,45 @@ public class MediaService extends Service {
     private static long focusGeneration;
     private static final PlaybackFocus interruption = new PlaybackFocus();
     private static final int INTERRUPT = 6, RETURN = 7;
+    private static PowerManager.WakeLock wakeLock;
+    private static WifiManager.WifiLock wifiLock;
+
+    private static void setLocks(boolean hold) {
+        if (app == null) return;
+        try {
+            if (hold) {
+                if (wakeLock == null) {
+                    PowerManager pm = app.getSystemService(PowerManager.class);
+                    if (pm != null) {
+                        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yamusic-rs:playback");
+                        wakeLock.setReferenceCounted(false);
+                    }
+                }
+                if (wakeLock != null && !wakeLock.isHeld()) {
+                    // Timeout safeguard avoids indefinite wake lock if process is stuck.
+                    wakeLock.acquire(4 * 60 * 60 * 1000L);
+                }
+                if (wifiLock == null) {
+                    WifiManager wm = app.getApplicationContext().getSystemService(WifiManager.class);
+                    if (wm != null) {
+                        int mode = Build.VERSION.SDK_INT >= 29
+                                ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                                : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                        wifiLock = wm.createWifiLock(mode, "yamusic-rs:stream");
+                        wifiLock.setReferenceCounted(false);
+                    }
+                }
+                if (wifiLock != null && !wifiLock.isHeld()) {
+                    wifiLock.acquire();
+                }
+            } else {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+            }
+        } catch (RuntimeException ignored) {
+            // Never crash playback if device policy denies a lock.
+        }
+    }
 
     private static void cancelFocus() {
         interruption.cancel();
@@ -85,6 +126,7 @@ public class MediaService extends Service {
             app.unregisterReceiver(noisy);
             noisy = null;
         }
+        setLocks(false);
     }
 
     private static void control(int code) {
@@ -269,8 +311,11 @@ public class MediaService extends Service {
                 };
                 app.registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
             }
+            setLocks(true);
         } else if (!interruption.waiting()) {
             cancelFocus();
+        } else {
+            setLocks(false);
         }
     }
 
@@ -308,6 +353,7 @@ public class MediaService extends Service {
 
     @Override
     public void onDestroy() {
+        setLocks(false);
         running = null;
     }
 

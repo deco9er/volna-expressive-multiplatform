@@ -245,6 +245,8 @@ impl Api {
         let http = Client::builder()
             .timeout(Duration::from_secs(120))
             .connect_timeout(Duration::from_secs(10))
+            .tcp_keepalive(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(45))
             .user_agent("Yandex-Music-API")
             .gzip(true)
             .build()
@@ -252,6 +254,8 @@ impl Api {
         let stream_http = Client::builder()
             .timeout(STREAM_TIMEOUT)
             .connect_timeout(Duration::from_secs(10))
+            .tcp_keepalive(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(45))
             .user_agent("Yandex-Music-API")
             .build()
             .expect("stream http client");
