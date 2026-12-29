@@ -97,17 +97,28 @@ pub fn remote_now(token: &str, my_id: &str) -> Res<Option<RemotePlayback>> {
     if active_id.is_empty() || active_id == my_id || active_id == ctl {
         return Ok(None);
     }
-    let devices = parse_devices(&state, &ctl);
-    let device_name = devices
-        .iter()
-        .find(|d| d.id == active_id)
-        .map(|d| d.title.clone())
-        .filter(|t| !t.trim().is_empty())
+    let device_name = state["devices"]
+        .as_array()
+        .and_then(|list| {
+            list.iter().find(|d| d["info"]["device_id"].as_str() == Some(active_id.as_str()))
+        })
+        .map(|d| {
+            let title = d["info"]["title"].as_str().unwrap_or_default().trim();
+            let app = d["info"]["app_name"].as_str().unwrap_or_default().trim();
+            let kind = device_kind_label(d["info"]["type"].as_str().unwrap_or_default());
+            if !title.is_empty() && title != "Яндекс Музыка RS" {
+                title.to_string()
+            } else if !app.is_empty() {
+                format!("{app} ({kind})")
+            } else {
+                kind.to_string()
+            }
+        })
         .unwrap_or_else(|| "Другое устройство".into());
     let Some(playing) = parse(&state) else { return Ok(None) };
     let Some(track_id) = playing.track_id().map(String::from) else { return Ok(None) };
     let duration_ms = state.pointer("/player_state/status/duration_ms")
-        .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
+        .and_then(num)
         .unwrap_or(0);
     Ok(Some(RemotePlayback {
         device_id: active_id,
@@ -399,7 +410,8 @@ fn hello_with(device_id: &str, volume: Option<f32>, controller: bool) -> Value {
                     "volume_granularity": if player { 100 } else { 0 },
                 },
                 "info": {
-                    "device_id": device_id, "type": DEVICE.0, "title": "Яндекс Музыка RS",
+                    "device_id": device_id, "type": DEVICE.0,
+                    "title": if cfg!(target_os = "android") { "Волна · Android" } else { "Волна · PC" },
                     "app_name": APP, "app_version": env!("CARGO_PKG_VERSION"),
                 },
                 "volume_info": { "volume": volume.unwrap_or_default().clamp(0.0, 1.0), "version": version },

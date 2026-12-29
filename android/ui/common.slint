@@ -282,7 +282,8 @@ export component Sheet inherits Rectangle {
     in-out property <bool> open;
     in property <length> panel-height;
     in property <color> panel-color: T.sheet;
-    visible: root.open || panel.y < root.height - 1px;
+    visible: root.open;
+    clip: true;
     // Насколько шторку утянули пальцем вниз.
     property <length> drag: swipe.swiping ? max(0px, swipe.current-position.y - swipe.pressed-position.y) : 0px;
 

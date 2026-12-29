@@ -398,42 +398,56 @@ fn run() -> Result<(), slint::PlatformError> {
     let weak = ui.as_weak();
     let last_full = std::cell::Cell::new(Instant::now());
     let last_remote = std::cell::Cell::new(Instant::now() - Duration::from_secs(10));
+    let remote_state: Arc<std::sync::Mutex<Option<(Instant, u64, u64, bool)>>> = Default::default();
     let remote_busy = Arc::new(AtomicBool::new(false));
     let p_remote = player.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
         let Some(ui) = weak.upgrade() else { return };
         if !ui.get_logged_in() { return; }
-        if ui.get_foreground_active() && !ui.global::<Now>().get_playing() && last_remote.get().elapsed() >= Duration::from_secs(10) && !remote_busy.swap(true, Ordering::SeqCst) {
-            last_remote.set(Instant::now());
-            let (weak_r, busy_r, p_r) = (weak.clone(), remote_busy.clone(), p_remote.clone());
-            if let Some(api) = now::api() {
-                let token = api.token().to_string();
-                std::thread::spawn(move || {
-                    let found = api::ynison::remote_now(&token, &api::ynison::device_id()).ok().flatten();
-                    let payload = found.and_then(|rp| {
-                        let t = api.tracks(&[rp.track_id.clone()]).ok()?.into_iter().next()?;
-                        Some((rp.device_name, t.title, t.artists, rp.progress_ms, rp.duration_ms, rp.paused))
-                    });
-                    busy_r.store(false, Ordering::SeqCst);
-                    let _ = slint::invoke_from_event_loop(move || {
-                        let Some(ui) = weak_r.upgrade() else { return };
-                        let now = ui.global::<Now>();
-                        if let Some((dev, title, artist, pos_ms, dur_ms, paused)) = payload {
-                            if !p_r.state().playing && !paused {
-                                now.set_remote_playing(true);
-                                now.set_remote_device_name(dev.into());
-                                now.set_remote_title(title.into());
-                                now.set_remote_artist(artist.into());
-                                now.set_remote_position_text(now::time(pos_ms as f32 / 1000.0).into());
-                                now.set_remote_duration_text(now::time(dur_ms as f32 / 1000.0).into());
-                                return;
-                            }
+        if ui.get_foreground_active() && !ui.global::<Now>().get_playing() {
+            if last_remote.get().elapsed() >= Duration::from_secs(4) && !remote_busy.swap(true, Ordering::SeqCst) {
+                last_remote.set(Instant::now());
+                let (weak_r, busy_r, p_r, rs_clone) = (weak.clone(), remote_busy.clone(), p_remote.clone(), remote_state.clone());
+                if let Some(api) = now::api() {
+                    let token = api.token().to_string();
+                    std::thread::spawn(move || {
+                        let res = api::ynison::remote_now(&token, &api::ynison::device_id());
+                        if let Err(ref e) = res {
+                            log(format!("ynison remote: {e}"));
                         }
-                        now.set_remote_playing(false);
+                        let payload = res.ok().flatten().and_then(|rp| {
+                            let t = api.tracks(&[rp.track_id.clone()]).ok()?.into_iter().next()?;
+                            Some((rp.device_name, t.title, t.artists, rp.progress_ms, rp.duration_ms, rp.paused))
+                        });
+                        busy_r.store(false, Ordering::SeqCst);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(ui) = weak_r.upgrade() else { return };
+                            let now = ui.global::<Now>();
+                            if let Some((dev, title, artist, pos_ms, dur_ms, paused)) = payload {
+                                if !p_r.state().playing {
+                                    let label = if paused { format!("{dev} (пауза)") } else { dev };
+                                    now.set_remote_playing(true);
+                                    now.set_remote_device_name(label.into());
+                                    now.set_remote_title(title.into());
+                                    now.set_remote_artist(artist.into());
+                                    now.set_remote_position_text(now::time(pos_ms as f32 / 1000.0).into());
+                                    now.set_remote_duration_text(now::time(dur_ms as f32 / 1000.0).into());
+                                    if let Ok(mut g) = rs_clone.lock() { *g = Some((Instant::now(), pos_ms, dur_ms, paused)); }
+                                    return;
+                                }
+                            }
+                            now.set_remote_playing(false);
+                            if let Ok(mut g) = rs_clone.lock() { *g = None; }
+                        });
                     });
-                });
-            } else {
-                remote_busy.store(false, Ordering::SeqCst);
+                } else {
+                    remote_busy.store(false, Ordering::SeqCst);
+                }
+            } else if let Some((at, pos_ms, dur_ms, paused)) = remote_state.lock().ok().and_then(|g| *g) {
+                if !paused {
+                    let cur_ms = pos_ms.saturating_add(at.elapsed().as_millis() as u64).min(dur_ms.max(pos_ms));
+                    ui.global::<Now>().set_remote_position_text(now::time(cur_ms as f32 / 1000.0).into());
+                }
             }
         }
         if last_full.get().elapsed() >= Duration::from_secs(1) {

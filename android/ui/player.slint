@@ -375,7 +375,8 @@ export component Player inherits Rectangle {
         duration: root.dragging || !Palette.motion ? 0ms : 320ms;
         easing: cubic-bezier(0.25,0.1,0.18,1.0);
     }
-    visible: self.y < root.height - 1px;
+    visible: root.open || root.dragging;
+    clip: true;
     private property <float> backdrop-mix:clamp(root.y / max(1px,root.height * 0.25),0,1);
     background: Palette.surface.with-alpha(root.y > 1px ? 1 : root.backdrop-mix);
     if Palette.wallpaper.width > 0 && (root.dragging || root.y > 1px): Image {

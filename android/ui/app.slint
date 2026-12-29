@@ -923,20 +923,30 @@ export component App inherits EdgeSwipeGuard {
         background: Palette.container;
         Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Palette.outline.with-alpha(0.24); }
         // Left: artwork + metadata + like
-        Rectangle {
-            x: 16px; y: 14px; width: 52px; height: 52px; border-radius: 10px; clip: true; background: Palette.raised;
-            Image { width: parent.width; height: parent.height; source: Now.cover; image-fit: cover; }
-            TouchArea { mouse-cursor: pointer; clicked => { player.open = true; } }
-        }
-        VerticalLayout {
-            x: 80px; y: 19px; width: clamp(120px, root.width * 0.22, 260px); height: 42px; alignment: center; spacing: 2px;
-            Text { text: Now.title; color: Palette.fg; font-size: 14px; font-weight: 650; overflow: elide; }
-            Text { text: Now.artists; color: Palette.muted; font-size: 12px; overflow: elide; }
-        }
-        Rectangle {
-            x: 80px + clamp(120px, root.width * 0.22, 260px) + 6px; y: 20px; width: 40px; height: 40px; border-radius: 20px;
-            Image { width: 20px; height: 20px; source: Now.liked ? Glyph.heart-solid : Glyph.heart; colorize: Now.liked ? Palette.primary : Palette.muted; }
-            TouchArea { mouse-cursor: pointer; clicked => { Now.like(); } }
+        HorizontalLayout {
+            x: 16px;
+            y: 14px;
+            width: clamp(220px, root.width * 0.28, 360px);
+            height: 52px;
+            spacing: 12px;
+            alignment: start;
+            Rectangle {
+                width: 52px; height: 52px; border-radius: 10px; clip: true; background: Palette.raised;
+                Image { width: parent.width; height: parent.height; source: Now.cover; image-fit: cover; }
+                TouchArea { mouse-cursor: pointer; clicked => { player.open = true; } }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: Now.title; color: Palette.fg; font-size: 14px; font-weight: 650; overflow: elide; }
+                Text { text: Now.artists; color: Palette.muted; font-size: 12px; overflow: elide; }
+            }
+            Rectangle {
+                y: 6px; width: 40px; height: 40px; border-radius: 20px;
+                Image { width: 20px; height: 20px; source: Now.liked ? Glyph.heart-solid : Glyph.heart; colorize: Now.liked ? Palette.primary : Palette.muted; }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.like(); } }
+            }
         }
         // Center: transport controls + progress bar
         Rectangle {
