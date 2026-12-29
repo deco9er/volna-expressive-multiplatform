@@ -8,13 +8,10 @@ slint::include_modules!();
 
 // name, theme, width, height, has track, playing, liked, player open, prof screen
 type Shot = (&'static str, i32, f32, f32, bool, bool, bool, bool, i32);
-const SHOTS: [Shot; 6] = [
-    ("desktop-v3-remote-banner", 14, 1200., 760., true, false, true, false, 0),
-    ("desktop-v3-settings-compact", 14, 1200., 760., true, true, true, false, 2),
-    ("desktop-v3-spotify-pkce", 14, 1200., 760., true, true, true, false, 5),
-    ("mobile-v3-dock-3tabs", 14, 390., 844., true, true, true, false, 0),
-    ("mobile-v3-settings-compact", 14, 390., 844., true, true, true, false, 2),
-    ("mobile-v3-spotify-pkce", 14, 390., 844., true, true, true, false, 5),
+const SHOTS: [Shot; 3] = [
+    ("desktop-idle-fixed-deco", 13, 1280., 760., false, false, false, false, 0),
+    ("desktop-idle-fixed-md3", 14, 1280., 760., false, false, false, false, 0),
+    ("mobile-idle-fixed-md3", 14, 390., 844., false, false, false, false, 0),
 ];
 
 // Taps that lead to a screen, the way a listener gets there.

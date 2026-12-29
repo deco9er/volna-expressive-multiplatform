@@ -424,32 +424,126 @@ export component App inherits EdgeSwipeGuard {
 
         // Nothing playing yet: the station, what else is on the air, one way to start.
         if !root.started: idle := Rectangle {
-            property <length> size: min(104px,(wave.width - 2*wave.pad)/4,wave.height*0.17);
-            property <bool> shelf: root.wheel.length > 0 && wave.height > 520px;
-            Text { x:wave.pad - 0.04*parent.size; y:wave.header-y + 62px; text:"Моя"; color:Palette.fg; font-size:parent.size; font-weight:500; letter-spacing:-0.045*parent.size; }
-            Text { x:wave.pad - 0.04*parent.size; y:wave.header-y + 62px + 0.94*parent.size; text:"волна"; color:Palette.fg; font-size:parent.size; font-weight:500; letter-spacing:-0.045*parent.size; }
-            if idle.shelf: Text { x:wave.pad; y:wave.height - 288px; text:"Станции"; color:Palette.muted; font-size:15px; font-weight:500; }
+            property <length> hero-y: wave.header-y + (Now.remote-playing && !Now.playing ? 166px : 118px);
+            property <length> size: wave.wide
+                ? clamp(wave.width * 0.056, 48px, 68px)
+                : min(68px, (wave.width - 2 * wave.pad) / 4.2, wave.height * 0.12);
+            property <bool> shelf: root.wheel.length > 0 && wave.height > 540px;
+
+            if wave.wide: VerticalLayout {
+                x: wave.pad;
+                y: idle.hero-y;
+                width: wave.width - 2 * wave.pad;
+                spacing: 12px;
+                alignment: start;
+                Text {
+                    text: "Моя волна";
+                    color: Palette.fg;
+                    font-size: idle.size;
+                    font-weight: 700;
+                    letter-spacing: -0.03 * idle.size;
+                }
+                Text {
+                    text: "Персональный поток музыки под выбранное настроение и язык";
+                    color: Palette.muted;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+            }
+            if !wave.wide: VerticalLayout {
+                x: wave.pad;
+                y: idle.hero-y;
+                width: wave.width - 2 * wave.pad;
+                spacing: -4px;
+                alignment: start;
+                Text {
+                    text: "Моя";
+                    color: Palette.fg;
+                    font-size: idle.size;
+                    font-weight: 700;
+                    letter-spacing: -0.04 * idle.size;
+                }
+                Text {
+                    text: "волна";
+                    color: Palette.fg;
+                    font-size: idle.size;
+                    font-weight: 700;
+                    letter-spacing: -0.04 * idle.size;
+                }
+            }
+
+            if idle.shelf: Text {
+                x: wave.pad;
+                y: wave.height - (wave.wide ? 276px : 268px);
+                text: "Станции";
+                color: Palette.muted;
+                font-size: 14px;
+                font-weight: 600;
+            }
             if idle.shelf: Flickable {
-                x:0px; y:wave.height - 256px; width:wave.width; height:142px;
-                content-width:max(self.width,2*wave.pad + root.wheel.length*116px - 12px); content-height:self.height;
+                x: 0px;
+                y: wave.height - (wave.wide ? 246px : 240px);
+                width: wave.width;
+                height: wave.wide ? 156px : 140px;
+                property <length> card-sz: wave.wide ? 116px : 100px;
+                content-width: max(self.width, 2 * wave.pad + root.wheel.length * (self.card-sz + 14px) - 14px);
+                content-height: self.height;
                 for card[k] in root.wheel: Rectangle {
-                    x:wave.pad + k*116px; y:0px; width:104px; height:142px;
-                    Cover { x:0px; y:0px; width:104px; height:104px; radius:card.round ? 52px : 12px; source:card.cover; }
-                    Text { x:0px; y:112px; width:parent.width; text:card.name; color:Palette.fg; font-size:14px; font-weight:500; overflow:elide; }
-                    accessible-role:button; accessible-label:card.name;
+                    x: wave.pad + k * (parent.card-sz + 14px);
+                    y: 0px;
+                    width: parent.card-sz;
+                    height: parent.height;
+                    Cover {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.width;
+                        radius: card.round ? parent.width / 2 : 14px;
+                        source: card.cover;
+                    }
+                    Text {
+                        x: 0px;
+                        y: parent.width + 8px;
+                        width: parent.width;
+                        text: card.name;
+                        color: Palette.fg;
+                        font-size: 13px;
+                        font-weight: 500;
+                        overflow: elide;
+                    }
+                    accessible-role: button;
+                    accessible-label: card.name;
                     accessible-action-default => { root.play-wheel(k); }
-                    TouchArea { clicked => { root.play-wheel(k); } }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.play-wheel(k); } }
                 }
             }
             Rectangle {
-                x:wave.pad; y:wave.height - 86px; width:min(400px,wave.width - 2*wave.pad); height:72px;
-                border-radius:start-touch.pressed ? 18px : 36px; background:Palette.primary;
-                animate border-radius { duration:Palette.motion ? 350ms : 0ms; easing:Spatial.spring; }
-                Text { x:28px; text:"Слушать"; color:Palette.on-primary; font-size:20px; font-weight:500; }
-                Image { x:parent.width - 54px; width:26px; height:26px; source:Glyph.play-solid; colorize:Palette.on-primary; }
-                accessible-role:button; accessible-label:"Запустить Мою волну";
+                x: wave.pad;
+                y: wave.height - (wave.wide ? 78px : 82px);
+                width: wave.wide ? 260px : min(400px, wave.width - 2 * wave.pad);
+                height: wave.wide ? 56px : 64px;
+                border-radius: start-touch.pressed ? 16px : self.height / 2;
+                background: Palette.primary;
+                animate border-radius { duration: Palette.motion ? 300ms : 0ms; easing: Spatial.spring; }
+                Text {
+                    x: 26px;
+                    text: "Слушать";
+                    color: Palette.on-primary;
+                    font-size: wave.wide ? 17px : 19px;
+                    font-weight: 650;
+                    vertical-alignment: center;
+                }
+                Image {
+                    x: parent.width - 48px;
+                    width: 22px;
+                    height: 22px;
+                    source: Glyph.play-solid;
+                    colorize: Palette.on-primary;
+                }
+                accessible-role: button;
+                accessible-label: "Запустить Мою волну";
                 accessible-action-default => { Now.play-pause(); }
-                start-touch := TouchArea { clicked => { Now.play-pause(); } }
+                start-touch := TouchArea { mouse-cursor: pointer; clicked => { Now.play-pause(); } }
             }
         }
 
