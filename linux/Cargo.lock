@@ -5580,7 +5580,7 @@ dependencies = [
 
 [[package]]
 name = "volna-linux"
-version = "1.2.29"
+version = "1.2.30"
 dependencies = [
  "i-slint-core",
  "chrono",
