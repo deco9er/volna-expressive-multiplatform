@@ -7,6 +7,7 @@ import { ShellGate } from "../../ui/expressive/shell-gate.slint";
 // Фон «Моей волны» рисует OpenGL под прозрачным окном.
 
 import { GlassScene, GlassLens } from "../../ui/expressive/glass.slint";
+import { Md3Seek } from "../../ui/expressive/md3-seek.slint";
 import { ArtworkMeter, VisualDriver } from "../../ui/expressive/art-visuals.slint";
 import { DecoSphere } from "../../ui/expressive/deco-sphere.slint";
 import { OrbBackdrop } from "../../ui/expressive/orb-backdrop.slint";
@@ -201,7 +202,7 @@ export component App inherits EdgeSwipeGuard {
     in-out property <string> wave-lang;
     callback wave-filter-changed(string, string);
     property <bool> desktop-nav: root.logged-in && !root.auth-open && !Pages.viewer-open && (Prof.pc || root.width >= 900px);
-    property <length> desktop-bar-h: root.desktop-nav && Now.has-track ? 80px : 0px;
+    property <length> desktop-bar-h: root.desktop-nav && Now.has-track ? 92px : 0px;
     property <bool> show-dock: !root.desktop-nav && root.logged-in && !root.auth-open && !Pages.viewer-open && root.home-screen != "player" && !root.appearance-open && Prof.screen == 0;
     property <bool> shell-reveal: !player.open || player-swipe.swiping || player.y > 1px;
     property <bool> shell-interactive: !Prof.update-open && root.logged-in && !player.open && !player.visible && !player-swipe.swiping;
@@ -277,7 +278,7 @@ export component App inherits EdgeSwipeGuard {
     callback light-bars-changed(bool);
     changed light-bars => { root.light-bars-changed(self.light-bars); }
     out property <length> wave-shift: root.wide-wave ? root.rail-width + min(600px, (root.width - root.rail-width) * 0.52) / 2 - root.width / 2 : 0px;
-    property <length> rail-width: root.desktop-nav ? 228px : 0px;
+    property <length> rail-width: root.desktop-nav ? 80px : 0px;
     // Вкладки 64 dp и системная навигация под ними: полоска жестов или три кнопки (#96).
     property <length> nav-height: 72px + max(4px, root.safe-area-insets.bottom);
     // The home screen already is the current track: a mini player under it would repeat it.
@@ -402,7 +403,7 @@ export component App inherits EdgeSwipeGuard {
         // Нижние карточки колеса не заходят на вкладки (#120).
         clip: true;
 
-        property <length> header-y: max(root.safe-area-insets.top + 6px, 16px);
+        property <length> header-y: root.desktop-nav ? 64px : max(root.safe-area-insets.top + 6px, 16px);
         property <bool> wide: self.width >= 680px;
         property <length> pad: self.wide ? 36px : 20px;
         // Artwork is shown whole and uncovered: no crop, no controls on top. When the
@@ -827,43 +828,47 @@ export component App inherits EdgeSwipeGuard {
         toggle-play => { if root.shell-interactive && root.logged-in { Now.play-pause(); } }
     }
 
-    // Dedicated Desktop Navigation Sidebar (replaces phone bottom dock on PC).
+    // Metrolist-inspired slim Desktop Navigation Rail (80px icon + pill indicator).
     if root.desktop-nav && root.shell-reveal: sidebar := Rectangle {
         x: 0px;
         y: 0px;
         width: root.rail-width;
         height: root.height - root.desktop-bar-h;
-        background: Palette.container.with-alpha(Palette.glass ? 0.55 : 0.92);
-        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Palette.outline.with-alpha(0.22); }
+        background: Palette.surface.darker(Palette.light ? 0.03 : 0.14);
+        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Palette.outline.with-alpha(0.16); }
         VerticalLayout {
-            padding: 14px;
-            spacing: 4px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 6px;
             alignment: start;
             Rectangle {
-                height: 46px;
-                Rectangle { x: 4px; width: 10px; height: 22px; border-radius: 5px; background: Palette.primary; }
-                Text { x: 22px; text: "Волна"; color: Palette.fg; font-size: 20px; font-weight: 750; vertical-alignment: center; }
-                Text { x: 92px; text: "PC"; color: Palette.primary; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                height: 44px;
+                Rectangle {
+                    x: (parent.width - 36px) / 2; y: 4px; width: 36px; height: 36px; border-radius: 18px;
+                    background: Palette.primary.with-alpha(0.18);
+                    Rectangle { width: 10px; height: 18px; border-radius: 5px; background: Palette.primary; }
+                }
             }
-            Rectangle { height: 8px; }
             for nav-item in [
                 {id: 0, label: "Главная", icon: Glyph.house, active: Prof.screen == 0 && !root.station-open && !Pages.shown},
-                {id: 1, label: "Поиск", icon: Glyph.search, active: Prof.screen == 0 && Pages.shown && Pages.page.search},
                 {id: 2, label: "Коллекция", icon: Glyph.library, active: Prof.screen == 0 && Pages.shown && root.tab == 3},
                 {id: 4, label: "Радио", icon: Glyph.radio, active: Prof.screen == 0 && root.station-open}
             ]: Rectangle {
-                height: 44px;
-                border-radius: 14px;
-                background: nav-item.active ? Palette.primary.with-alpha(0.18) : (nav-hit.has-hover ? Palette.fg.with-alpha(0.06) : transparent);
-                Image { x: 14px; width: 20px; height: 20px; source: nav-item.icon; colorize: nav-item.active ? Palette.primary : Palette.muted; }
+                height: 54px;
+                Rectangle {
+                    x: (parent.width - 52px) / 2; y: 2px; width: 52px; height: 30px; border-radius: 15px;
+                    background: nav-item.active ? Palette.primary.with-alpha(0.24) : (nav-hit.has-hover ? Palette.fg.with-alpha(0.08) : transparent);
+                    Image { width: 20px; height: 20px; source: nav-item.icon; colorize: nav-item.active ? Palette.primary : Palette.muted; }
+                }
                 Text {
-                    x: 46px;
-                    width: parent.width - 54px;
+                    x: 0px; y: 36px; width: parent.width;
                     text: nav-item.label;
                     color: nav-item.active ? Palette.fg : Palette.muted;
-                    font-size: 14px;
+                    font-size: 10px;
                     font-weight: nav-item.active ? 650 : 500;
-                    vertical-alignment: center;
+                    horizontal-alignment: center;
                     overflow: elide;
                 }
                 nav-hit := TouchArea {
@@ -879,25 +884,26 @@ export component App inherits EdgeSwipeGuard {
                     }
                 }
             }
-            Rectangle { height: 12px; }
-            Rectangle { height: 1px; background: Palette.outline.with-alpha(0.20); }
-            Rectangle { height: 8px; }
+            Rectangle { height: 6px; }
+            Rectangle { x: 14px; width: parent.width - 28px; height: 1px; background: Palette.outline.with-alpha(0.18); }
+            Rectangle { height: 6px; }
             for util-item in [
                 {screen: 2, label: "Настройки", icon: Glyph.sliders-horizontal},
-                {screen: 1, label: Prof.name == "" ? "Профиль" : Prof.name, icon: Glyph.user-round}
+                {screen: 1, label: "Профиль", icon: Glyph.user-round}
             ]: Rectangle {
-                height: 42px;
-                border-radius: 14px;
-                background: Prof.screen == util-item.screen ? Palette.primary.with-alpha(0.18) : (util-hit.has-hover ? Palette.fg.with-alpha(0.06) : transparent);
-                Image { x: 14px; width: 19px; height: 19px; source: util-item.icon; colorize: Prof.screen == util-item.screen ? Palette.primary : Palette.muted; }
+                height: 54px;
+                Rectangle {
+                    x: (parent.width - 52px) / 2; y: 2px; width: 52px; height: 30px; border-radius: 15px;
+                    background: Prof.screen == util-item.screen ? Palette.primary.with-alpha(0.24) : (util-hit.has-hover ? Palette.fg.with-alpha(0.08) : transparent);
+                    Image { width: 19px; height: 19px; source: util-item.icon; colorize: Prof.screen == util-item.screen ? Palette.primary : Palette.muted; }
+                }
                 Text {
-                    x: 46px;
-                    width: parent.width - 54px;
+                    x: 0px; y: 36px; width: parent.width;
                     text: util-item.label;
                     color: Prof.screen == util-item.screen ? Palette.fg : Palette.muted;
-                    font-size: 14px;
+                    font-size: 10px;
                     font-weight: Prof.screen == util-item.screen ? 650 : 500;
-                    vertical-alignment: center;
+                    horizontal-alignment: center;
                     overflow: elide;
                 }
                 util-hit := TouchArea {
@@ -914,99 +920,147 @@ export component App inherits EdgeSwipeGuard {
         }
     }
 
-    // Dedicated Desktop Bottom Player Bar (full-width transport + progress + quick lyrics/queue).
+    // Metrolist-inspired top pill search bar on desktop Home screen.
+    if root.desktop-nav && root.shell-reveal && !Pages.shown && !root.station-open && Prof.screen == 0: Rectangle {
+        x: root.rail-width;
+        y: 0px;
+        width: root.width - root.rail-width;
+        height: 56px;
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 10px;
+            width: clamp(280px, parent.width * 0.42, 460px);
+            height: 36px;
+            border-radius: 18px;
+            background: search-pill-hit.has-hover ? Palette.raised : Palette.container.with-alpha(0.92);
+            border-width: 1px;
+            border-color: Palette.outline.with-alpha(0.24);
+            Image { x: 14px; width: 16px; height: 16px; source: Glyph.search; colorize: Palette.muted; }
+            Text {
+                x: 38px; width: parent.width - 104px; height: parent.height;
+                text: "Поиск музыки..."; color: Palette.muted; font-size: 13px; vertical-alignment: center; overflow: elide;
+            }
+            Rectangle {
+                x: parent.width - 58px; y: 8px; width: 46px; height: 20px; border-radius: 6px;
+                background: Palette.fg.with-alpha(0.06);
+                Text { text: "Ctrl+K"; color: Palette.muted; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            search-pill-hit := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { if root.shell-interactive { root.select-tab(1); } }
+            }
+        }
+    }
+
+    // Metrolist-inspired 2-tier full-width Desktop Bottom Player Bar.
     if root.desktop-nav && Now.has-track && root.shell-reveal: desktop-bar := Rectangle {
         x: 0px;
         y: root.height - root.desktop-bar-h;
         width: root.width;
         height: root.desktop-bar-h;
-        background: Palette.container;
-        Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Palette.outline.with-alpha(0.24); }
-        // Left: artwork + metadata + like
+        background: Palette.surface.darker(Palette.light ? 0.03 : 0.14);
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Palette.outline.with-alpha(0.18); }
+        // Tier 1: full-width M3 Expressive seek bar with vertical pill thumb
+        Text { x: 16px; y: 5px; width: 40px; height: 18px; text: Now.position-text; color: Palette.muted; font-size: 11px; vertical-alignment: center; }
+        Md3Seek {
+            x: 56px; y: 2px; width: max(60px, parent.width - 112px); height: 24px;
+            label: "Позиция воспроизведения";
+            fraction: Now.progress;
+            revision: Now.track-revision;
+            enabled: Now.has-track && !Now.loading && Now.duration-ms > 0;
+            compact: true;
+            accent: Palette.primary;
+            rail-color: Palette.outline.with-alpha(0.32);
+            commit(v, rev) => { Now.seek-current(v, rev); }
+        }
+        Text { x: parent.width - 56px; y: 5px; width: 40px; height: 18px; horizontal-alignment: right; text: Now.duration-text; color: Palette.muted; font-size: 11px; vertical-alignment: center; }
+        // Tier 2 Left: artwork + metadata + tonal circular pills (Share / Like / More)
         HorizontalLayout {
-            x: 16px;
-            y: 14px;
-            width: clamp(220px, root.width * 0.28, 360px);
-            height: 52px;
-            spacing: 12px;
+            x: 16px; y: 30px;
+            width: clamp(240px, root.width * 0.30, 380px);
+            height: 50px;
+            spacing: 10px;
             alignment: start;
             Rectangle {
-                width: 52px; height: 52px; border-radius: 10px; clip: true; background: Palette.raised;
+                width: 48px; height: 48px; y: 1px; border-radius: 10px; clip: true; background: Palette.raised;
                 Image { width: parent.width; height: parent.height; source: Now.cover; image-fit: cover; }
                 TouchArea { mouse-cursor: pointer; clicked => { player.open = true; } }
             }
             VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 2px;
-                Text { text: Now.title; color: Palette.fg; font-size: 14px; font-weight: 650; overflow: elide; }
-                Text { text: Now.artists; color: Palette.muted; font-size: 12px; overflow: elide; }
+                horizontal-stretch: 1; alignment: center; spacing: 2px;
+                Text { text: Now.title; color: Palette.fg; font-size: 13px; font-weight: 650; overflow: elide; }
+                Text { text: Now.artists; color: Palette.muted; font-size: 11px; overflow: elide; }
             }
-            Rectangle {
-                y: 6px; width: 40px; height: 40px; border-radius: 20px;
-                Image { width: 20px; height: 20px; source: Now.liked ? Glyph.heart-solid : Glyph.heart; colorize: Now.liked ? Palette.primary : Palette.muted; }
-                TouchArea { mouse-cursor: pointer; clicked => { Now.like(); } }
-            }
-        }
-        // Center: transport controls + progress bar
-        Rectangle {
-            x: (root.width - self.width) / 2; y: 8px; width: min(460px, root.width * 0.36); height: 64px;
             HorizontalLayout {
-                x: (parent.width - self.preferred-width) / 2; y: 0px; height: 40px; spacing: 14px; alignment: center;
+                spacing: 6px; alignment: center;
                 Rectangle {
-                    width: 36px; height: 36px; border-radius: 18px;
-                    Image { width: 18px; height: 18px; source: Glyph.skip-back-solid; colorize: Palette.fg; }
-                    TouchArea { mouse-cursor: pointer; clicked => { Now.prev(); } }
+                    y: 8px; width: 34px; height: 34px; border-radius: 17px; background: Palette.container;
+                    Image { width: 15px; height: 15px; source: Now.icons.share; colorize: Palette.fg; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Now.share(); } }
                 }
                 Rectangle {
-                    width: 40px; height: 40px; border-radius: 20px; background: Palette.primary;
-                    Image { width: 20px; height: 20px; source: Now.playing ? Glyph.pause-solid : Glyph.play-solid; colorize: Palette.on-primary; }
-                    TouchArea { mouse-cursor: pointer; clicked => { Now.play-pause(); } }
+                    y: 8px; width: 34px; height: 34px; border-radius: 17px; background: Now.liked ? Palette.primary : Palette.container;
+                    Image { width: 16px; height: 16px; source: Now.liked ? Glyph.heart-solid : Glyph.heart; colorize: Now.liked ? Palette.on-primary : Palette.fg; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Now.like(); } }
                 }
                 Rectangle {
-                    width: 36px; height: 36px; border-radius: 18px;
-                    Image { width: 18px; height: 18px; source: Glyph.skip-forward-solid; colorize: Palette.fg; }
-                    TouchArea { mouse-cursor: pointer; clicked => { Now.next(); } }
+                    y: 8px; width: 34px; height: 34px; border-radius: 17px; background: Palette.container;
+                    Image { width: 16px; height: 16px; source: Glyph.ellipsis; colorize: Palette.fg; }
+                    TouchArea { mouse-cursor: pointer; clicked => { menu.open = true; } }
                 }
             }
-            Text { x: 0px; y: 44px; width: 40px; text: Now.position-text; color: Palette.muted; font-size: 11px; vertical-alignment: center; }
-            Rectangle {
-                x: 44px; y: 50px; width: max(40px, parent.width - 88px); height: 5px; border-radius: 3px; background: Palette.raised;
-                Rectangle { x: 0px; width: parent.width * clamp(Now.progress, 0, 1); height: parent.height; border-radius: 3px; background: Palette.primary; }
-                TouchArea {
-                    y: -8px; height: 21px; mouse-cursor: pointer;
-                    clicked => { Now.seek(clamp(self.mouse-x / parent.width, 0, 1)); }
-                }
-            }
-            Text { x: parent.width - 40px; y: 44px; width: 40px; horizontal-alignment: right; text: Now.duration-text; color: Palette.muted; font-size: 11px; vertical-alignment: center; }
         }
-        // Right: Lyrics & Queue buttons
+        // Tier 2 Center: Metrolist M3 Expressive wide pill transport group
         HorizontalLayout {
-            x: root.width - 108px; y: 20px; width: 88px; height: 40px; spacing: 8px; alignment: end;
+            x: (root.width - self.preferred-width) / 2; y: 31px; height: 46px; spacing: 8px; alignment: center;
             Rectangle {
-                width: 40px; height: 40px; border-radius: 20px;
-                background: lyr-hit.has-hover ? Palette.fg.with-alpha(0.08) : transparent;
-                Image { width: 20px; height: 20px; source: Glyph.audio-waveform; colorize: Now.has-lyrics ? Palette.fg : Palette.muted.with-alpha(0.65); }
-                lyr-hit := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        Now.lyrics-mode = true;
-                        player.open = true;
-                        player.lyrics-full = true;
-                    }
-                }
+                y: 2px; width: 42px; height: 42px; border-radius: 21px; background: Palette.container;
+                Image { width: 18px; height: 18px; source: Glyph.skip-back-solid; colorize: Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.prev(); } }
             }
             Rectangle {
-                width: 40px; height: 40px; border-radius: 20px;
-                background: q-hit.has-hover ? Palette.fg.with-alpha(0.08) : transparent;
-                Image { width: 20px; height: 20px; source: Glyph.list-music; colorize: Palette.fg; }
-                q-hit := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        player.open = true;
-                        player.queue-open = true;
-                    }
+                width: 112px; height: 46px; border-radius: Now.playing ? 18px : 23px; background: Palette.primary;
+                animate border-radius { duration: Palette.motion ? 280ms : 0ms; easing: Spatial.spring; }
+                HorizontalLayout {
+                    alignment: center; spacing: 6px;
+                    Image { y: 13px; width: 20px; height: 20px; source: Now.playing ? Glyph.pause-solid : Glyph.play-solid; colorize: Palette.on-primary; }
+                    Text { text: Now.playing ? "Пауза" : "Пуск"; color: Palette.on-primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
                 }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.play-pause(); } }
+            }
+            Rectangle {
+                y: 2px; width: 42px; height: 42px; border-radius: 21px; background: Palette.container;
+                Image { width: 18px; height: 18px; source: Glyph.skip-forward-solid; colorize: Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.next(); } }
+            }
+        }
+        // Tier 2 Right: Metrolist connected rounded-square pill action group
+        HorizontalLayout {
+            x: root.width - 16px - self.preferred-width; y: 37px; height: 34px; spacing: 4px; alignment: end;
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 10px; background: Palette.container;
+                Image { width: 16px; height: 16px; source: Glyph.list-music; colorize: Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { player.open = true; player.queue-open = true; } }
+            }
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 10px; background: Palette.container;
+                Image { width: 16px; height: 16px; source: Glyph.audio-waveform; colorize: Now.has-lyrics ? Palette.fg : Palette.muted.with-alpha(0.55); }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.lyrics-mode = true; player.open = true; player.lyrics-full = true; } }
+            }
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 10px; background: Now.shuffle ? Palette.primary : Palette.container;
+                Image { width: 16px; height: 16px; source: Now.shuffle ? Now.icons.shuffle-on : Now.icons.shuffle; colorize: Now.shuffle ? Palette.on-primary : Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.toggle-shuffle(); } }
+            }
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 10px; background: Now.repeat > 0 ? Palette.primary : Palette.container;
+                Image { width: 16px; height: 16px; source: Now.repeat == 2 ? Now.icons.repeat-one : Now.icons.repeat; colorize: Now.repeat > 0 ? Palette.on-primary : Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { Now.toggle-repeat(); } }
+            }
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 10px; background: Palette.container;
+                Image { width: 16px; height: 16px; source: Glyph.headphones; colorize: Palette.fg; }
+                TouchArea { mouse-cursor: pointer; clicked => { devices.open = true; Now.load-devices(); } }
             }
         }
     }
@@ -1087,7 +1141,7 @@ export component App inherits EdgeSwipeGuard {
             drag: player-swipe.drag-distance;
             open-menu => { menu.open = true; }
             open-pick => { Pages.pick-current(); }
-            open-timer => { timer.open = true; }
+            open-timer => { if !Prof.pc { timer.open = true; } }
             open-quality => { quality.open = true; }
             open-devices => { devices.open = true; Now.load-devices(); }
         }
@@ -1131,6 +1185,7 @@ export component App inherits EdgeSwipeGuard {
     timer := TimerSheet {
         width: root.width;
         height: root.height;
+        visible: !Prof.pc && self.open;
     }
 
     if root.logged-in && Prof.about-open: AboutPage {
@@ -1305,9 +1360,10 @@ export component App inherits EdgeSwipeGuard {
         width: 0;
         height: 0;
         key-pressed(e) => {
-            if Prof.pc && root.logged-in && Now.has-track && e.modifiers.control && !e.repeat {
-                if e.text == Key.RightArrow { Now.next(); return accept; }
-                if e.text == Key.LeftArrow { Now.prev(); return accept; }
+            if Prof.pc && root.logged-in && e.modifiers.control && !e.repeat {
+                if e.text == "k" || e.text == "K" || e.text == "л" || e.text == "Л" { root.select-tab(1); return accept; }
+                if Now.has-track && e.text == Key.RightArrow { Now.next(); return accept; }
+                if Now.has-track && e.text == Key.LeftArrow { Now.prev(); return accept; }
             }
             if e.text != Key.Back && e.text != Key.Escape { return reject; }
             root.handle-back();

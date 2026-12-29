@@ -462,16 +462,25 @@ export component Player inherits Rectangle {
                 }
                 Text { x: root.side; y: 118px; text: seek.dragging ? root.preview-time(seek.displayed) : Now.position-text; color: Palette.muted; font-size: 12px; }
                 Text { x: controls.width - root.side - self.width; y: 118px; text: Now.duration-text; color: Palette.muted; font-size: 12px; }
-                // Transport: one connected row, margin to margin. Play takes what is left.
-                property <length> skip-w: min(84px,self.inner*0.23);
-                PlayerButton { x: root.side; y: 144px; width: controls.skip-w; height: 76px;
-                    glyph: Glyph.skip-back-solid; ink: Palette.fg; icon-size: 32px; label: "Предыдущий трек"; activated => { Now.prev(); } }
-                PlayerButton { x: root.side + controls.skip-w + 8px; y: 144px; width: controls.inner - 2*controls.skip-w - 16px; height: 76px;
-                    corner: Now.playing ? 22px : 38px;
-                    glyph: Now.playing ? Glyph.pause-solid : Glyph.play-solid; fill: Palette.primary; ink: Palette.on-primary; icon-size: 32px;
-                    label: Now.playing ? "Пауза" : "Воспроизвести"; activated => { Now.play-pause(); } }
-                PlayerButton { x: controls.width - root.side - controls.skip-w; y: 144px; width: controls.skip-w; height: 76px;
-                    glyph: Glyph.skip-forward-solid; ink: Palette.fg; icon-size: 32px; label: "Следующий трек"; activated => { Now.next(); } }
+                // Metrolist M3 Expressive transport: circular Prev/Next + wide pill Play/Pause.
+                property <length> skip-w: min(74px, self.inner * 0.21);
+                PlayerButton { x: root.side; y: 148px; width: controls.skip-w; height: 64px; corner: 32px; fill: Palette.container;
+                    glyph: Glyph.skip-back-solid; ink: Palette.fg; icon-size: 28px; label: "Предыдущий трек"; activated => { Now.prev(); } }
+                Rectangle {
+                    x: root.side + controls.skip-w + 10px; y: 148px;
+                    width: controls.inner - 2 * controls.skip-w - 20px; height: 64px;
+                    border-radius: Now.playing ? 22px : 32px;
+                    background: Palette.primary;
+                    animate border-radius { duration: Palette.motion ? 320ms : 0ms; easing: Spatial.spring; }
+                    HorizontalLayout {
+                        alignment: center; spacing: 8px;
+                        Image { y: 18px; width: 28px; height: 28px; source: Now.playing ? Glyph.pause-solid : Glyph.play-solid; colorize: Palette.on-primary; }
+                        Text { text: Now.playing ? "Пауза" : "Пуск"; color: Palette.on-primary; font-size: 17px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { Now.play-pause(); } }
+                }
+                PlayerButton { x: controls.width - root.side - controls.skip-w; y: 148px; width: controls.skip-w; height: 64px; corner: 32px; fill: Palette.container;
+                    glyph: Glyph.skip-forward-solid; ink: Palette.fg; icon-size: 28px; label: "Следующий трек"; activated => { Now.next(); } }
                 // Everything secondary shares the last row.
                 Rectangle {
                     x:root.side; y:230px; width:controls.inner - 156px; height:48px;
@@ -897,7 +906,7 @@ export component Player inherits Rectangle {
                 PlayerMenuRow { glyph: Now.icons.share; label: "Поделиться"; activate => { root.options-open = false; Now.share(); } }
                 PlayerMenuRow { glyph: Glyph.audio-waveform; label: "Моя волна по треку"; activate => { root.options-open = false; Now.track-wave(); } }
                 PlayerMenuRow { glyph: Glyph.headphones; label: "Слушать на устройстве"; activate => { root.options-open = false; root.open-devices(); } }
-                PlayerMenuRow { glyph: Glyph.clock-3; label: "Таймер сна"; status: Now.timer-on ? "Вкл." : ""; activate => { root.options-open = false; root.open-timer(); } }
+                if !root.desktop: PlayerMenuRow { glyph: Glyph.clock-3; label: "Таймер сна"; status: Now.timer-on ? "Вкл." : ""; activate => { root.options-open = false; root.open-timer(); } }
                 PlayerMenuRow { glyph: Glyph.sliders-horizontal; label: "Качество звука"; activate => { root.options-open = false; root.open-quality(); } }
                 PlayerMenuRow { glyph: Glyph.ellipsis; label: "Действия с треком"; activate => { root.options-open = false; root.open-menu(); } }
             }
