@@ -160,8 +160,15 @@ export global Now {
     in property <bool> devices-loading;
     in property <string> devices-hint;
     in property <bool> remote-device-active;
+    in property <bool> remote-playing;
+    in property <string> remote-device-name;
+    in property <string> remote-title;
+    in property <string> remote-artist;
+    in property <string> remote-position-text;
+    in property <string> remote-duration-text;
     callback load-devices();
     callback select-device(int);
+    callback claim-remote();
 }
 
 export component IconButton inherits Rectangle {

@@ -8,17 +8,13 @@ slint::include_modules!();
 
 // name, theme, width, height, has track, playing, liked, player open, prof screen
 type Shot = (&'static str, i32, f32, f32, bool, bool, bool, bool, i32);
-const SHOTS: [Shot; 10] = [
-    ("desktop-sidebar-md3-dark", 14, 1200., 760., true, true, true, false, 0),
-    ("desktop-sidebar-md3-light", 7, 1200., 760., true, true, false, false, 0),
-    ("desktop-sidebar-ocean", 4, 1200., 760., true, true, false, false, 0),
-    ("desktop-spotify-import", 14, 1200., 760., true, true, true, false, 5),
-    ("mobile-dock-md3-dark", 14, 390., 844., true, true, true, false, 0),
-    ("mobile-dock-md3-light", 7, 390., 844., true, true, false, false, 0),
-    ("mobile-spotify-import", 14, 390., 844., true, true, true, false, 5),
-    ("settings-md3-dark-mobile", 14, 390., 844., true, true, true, false, 2),
-    ("settings-desktop-md3-dark", 14, 1200., 760., true, true, true, false, 2),
-    ("mobile-home-quartz", 2, 390., 844., true, true, true, false, 0),
+const SHOTS: [Shot; 6] = [
+    ("desktop-v3-remote-banner", 14, 1200., 760., true, false, true, false, 0),
+    ("desktop-v3-settings-compact", 14, 1200., 760., true, true, true, false, 2),
+    ("desktop-v3-spotify-pkce", 14, 1200., 760., true, true, true, false, 5),
+    ("mobile-v3-dock-3tabs", 14, 390., 844., true, true, true, false, 0),
+    ("mobile-v3-settings-compact", 14, 390., 844., true, true, true, false, 2),
+    ("mobile-v3-spotify-pkce", 14, 390., 844., true, true, true, false, 5),
 ];
 
 // Taps that lead to a screen, the way a listener gets there.
@@ -57,6 +53,15 @@ fn apply(ui: &App, shot: &Shot, covers: &[Image]) {
     now.set_lyrics_mode(name == "lyrics-inline");
     now.set_playing(playing);
     now.set_liked(liked);
+    if name == "desktop-v3-remote-banner" {
+        now.set_remote_playing(true);
+        now.set_remote_device_name("Pixel 8".into());
+        now.set_remote_artist("Лида Орлова".into());
+        now.set_remote_title("Внутренний двор".into());
+        now.set_remote_position_text("1:31".into());
+    } else {
+        now.set_remote_playing(false);
+    }
 }
 
 fn step(ui: slint::Weak<App>, out: PathBuf, covers: Vec<Image>, i: usize) {

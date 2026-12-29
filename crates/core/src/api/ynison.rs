@@ -77,6 +77,48 @@ pub struct Device {
     pub active: bool,
 }
 
+/// Состояние воспроизведения на другом активном устройстве аккаунта.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePlayback {
+    pub device_id: String,
+    pub device_name: String,
+    pub track_id: String,
+    pub progress_ms: u64,
+    pub duration_ms: u64,
+    pub paused: bool,
+}
+
+/// Проверяет, играет ли сейчас музыка на другом устройстве (телефон ↔ ПК).
+pub fn remote_now(token: &str, my_id: &str) -> Res<Option<RemotePlayback>> {
+    let ctl = format!("{my_id}-peek");
+    let (mut ws, state) = connect_with(token, &ctl, None, true)?;
+    let _ = ws.close(None);
+    let active_id = state["active_device_id_optional"].as_str().unwrap_or_default().to_string();
+    if active_id.is_empty() || active_id == my_id || active_id == ctl {
+        return Ok(None);
+    }
+    let devices = parse_devices(&state, &ctl);
+    let device_name = devices
+        .iter()
+        .find(|d| d.id == active_id)
+        .map(|d| d.title.clone())
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| "Другое устройство".into());
+    let Some(playing) = parse(&state) else { return Ok(None) };
+    let Some(track_id) = playing.track_id().map(String::from) else { return Ok(None) };
+    let duration_ms = state.pointer("/player_state/status/duration_ms")
+        .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
+        .unwrap_or(0);
+    Ok(Some(RemotePlayback {
+        device_id: active_id,
+        device_name,
+        track_id,
+        progress_ms: playing.progress_ms,
+        duration_ms,
+        paused: playing.paused,
+    }))
+}
+
 /// Список других доступных устройств воспроизведения в аккаунте.
 pub fn devices(token: &str, my_id: &str) -> Res<Vec<Device>> {
     let ctl = format!("{my_id}-ctl");

@@ -397,9 +397,45 @@ fn run() -> Result<(), slint::PlatformError> {
     // Events update metadata. Between them only sample the playback clock.
     let weak = ui.as_weak();
     let last_full = std::cell::Cell::new(Instant::now());
+    let last_remote = std::cell::Cell::new(Instant::now() - Duration::from_secs(10));
+    let remote_busy = Arc::new(AtomicBool::new(false));
+    let p_remote = player.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
         let Some(ui) = weak.upgrade() else { return };
         if !ui.get_logged_in() { return; }
+        if ui.get_foreground_active() && !ui.global::<Now>().get_playing() && last_remote.get().elapsed() >= Duration::from_secs(10) && !remote_busy.swap(true, Ordering::SeqCst) {
+            last_remote.set(Instant::now());
+            let (weak_r, busy_r, p_r) = (weak.clone(), remote_busy.clone(), p_remote.clone());
+            if let Some(api) = now::api() {
+                let token = api.token().to_string();
+                std::thread::spawn(move || {
+                    let found = api::ynison::remote_now(&token, &api::ynison::device_id()).ok().flatten();
+                    let payload = found.and_then(|rp| {
+                        let t = api.tracks(&[rp.track_id.clone()]).ok()?.into_iter().next()?;
+                        Some((rp.device_name, t.title, t.artists, rp.progress_ms, rp.duration_ms, rp.paused))
+                    });
+                    busy_r.store(false, Ordering::SeqCst);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(ui) = weak_r.upgrade() else { return };
+                        let now = ui.global::<Now>();
+                        if let Some((dev, title, artist, pos_ms, dur_ms, paused)) = payload {
+                            if !p_r.state().playing && !paused {
+                                now.set_remote_playing(true);
+                                now.set_remote_device_name(dev.into());
+                                now.set_remote_title(title.into());
+                                now.set_remote_artist(artist.into());
+                                now.set_remote_position_text(now::time(pos_ms as f32 / 1000.0).into());
+                                now.set_remote_duration_text(now::time(dur_ms as f32 / 1000.0).into());
+                                return;
+                            }
+                        }
+                        now.set_remote_playing(false);
+                    });
+                });
+            } else {
+                remote_busy.store(false, Ordering::SeqCst);
+            }
+        }
         if last_full.get().elapsed() >= Duration::from_secs(1) {
             last_full.set(Instant::now());
             refresh();
@@ -637,8 +673,134 @@ fn bind_player(ui: &App, player: &Player, sleep: &Rc<RefCell<SleepTimer>>) {
         if !lang.is_empty() { seeds.push(lang.to_string()); }
         p_wave.send(Cmd::TuneWave(seeds));
     });
-    let spotify_last: Arc<std::sync::Mutex<Option<(String, api::Playlist)>>> = Default::default();
     let prof = ui.global::<Prof>();
+    let spotify_pkce: Arc<std::sync::Mutex<Option<spotify::PkceSession>>> = Default::default();
+    let spotify_token: Arc<std::sync::Mutex<Option<String>>> = Default::default();
+    let (weak_login, pkce_login, tok_login) = (ui.as_weak(), spotify_pkce.clone(), spotify_token.clone());
+    prof.on_spotify_login(move |raw_cid| {
+        let Some(ui) = weak_login.upgrade() else { return };
+        let prof = ui.global::<Prof>();
+        let session = match spotify::create_pkce_session(&raw_cid) {
+            Ok(s) => s,
+            Err(e) => { prof.set_spotify_status(e.into()); return; }
+        };
+        let auth_url = session.auth_url.clone();
+        *pkce_login.lock().unwrap() = Some(session.clone());
+        prof.set_spotify_auth_waiting(true);
+        prof.set_spotify_status("Открываем браузер для входа в Spotify…".into());
+        sys::open_url(&auth_url);
+        #[cfg(not(target_os = "android"))]
+        {
+            let (weak_cb, tok_cb, expected_state) = (weak_login.clone(), tok_login.clone(), session.state.clone());
+            std::thread::spawn(move || {
+                let res = spotify::wait_for_local_callback(&expected_state)
+                    .and_then(|code| spotify::exchange_pkce_code(&session, &code));
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak_cb.upgrade() else { return };
+                    let prof = ui.global::<Prof>();
+                    match res {
+                        Ok(token) => {
+                            *tok_cb.lock().unwrap() = Some(token);
+                            prof.set_spotify_auth_waiting(false);
+                            prof.set_spotify_logged_in(true);
+                            prof.set_spotify_status("Spotify подключён! Нажмите «Сканировать и перенести всё».".into());
+                        }
+                        Err(e) => {
+                            prof.set_spotify_status(e.into());
+                        }
+                    }
+                });
+            });
+        }
+    });
+    let (weak_cb, pkce_cb, tok_cb) = (ui.as_weak(), spotify_pkce.clone(), spotify_token.clone());
+    prof.on_spotify_submit_callback(move |raw_url| {
+        let Some(ui) = weak_cb.upgrade() else { return };
+        let prof = ui.global::<Prof>();
+        let Some(session) = pkce_cb.lock().unwrap().clone() else {
+            prof.set_spotify_status("Сначала нажмите «Войти через Spotify».".into());
+            return;
+        };
+        let code = match spotify::parse_callback_code(&raw_url, Some(&session.state)) {
+            Ok(c) => c,
+            Err(e) => { prof.set_spotify_status(e.into()); return; }
+        };
+        prof.set_spotify_status("Получаем токен Spotify…".into());
+        let (weak_u, tok_u) = (weak_cb.clone(), tok_cb.clone());
+        std::thread::spawn(move || {
+            let res = spotify::exchange_pkce_code(&session, &code);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak_u.upgrade() else { return };
+                let prof = ui.global::<Prof>();
+                match res {
+                    Ok(token) => {
+                        *tok_u.lock().unwrap() = Some(token);
+                        prof.set_spotify_auth_waiting(false);
+                        prof.set_spotify_logged_in(true);
+                        prof.set_spotify_status("Spotify подключён! Нажмите «Сканировать и перенести всё».".into());
+                    }
+                    Err(e) => prof.set_spotify_status(e.into()),
+                }
+            });
+        });
+    });
+    let (weak_sync, p_sync, tok_sync) = (ui.as_weak(), player.clone(), spotify_token);
+    prof.on_spotify_sync_account(move || {
+        let Some(ui) = weak_sync.upgrade() else { return };
+        let prof = ui.global::<Prof>();
+        if prof.get_spotify_busy() { return; }
+        let Some(token) = tok_sync.lock().unwrap().clone() else {
+            prof.set_spotify_status("Сначала войдите в аккаунт Spotify.".into());
+            return;
+        };
+        let Some(api) = now::api() else {
+            prof.set_spotify_status("Сначала войдите в аккаунт Яндекс Музыки.".into());
+            return;
+        };
+        let uid = p_sync.state().uid;
+        if uid.trim().is_empty() {
+            prof.set_spotify_status("Сначала войдите в аккаунт Яндекс Музыки.".into());
+            return;
+        }
+        prof.set_spotify_busy(true);
+        prof.set_spotify_percent(5);
+        prof.set_spotify_status("Начинаем сканирование Spotify…".into());
+        let weak_bg = weak_sync.clone();
+        std::thread::spawn(move || {
+            let weak_prog = weak_bg.clone();
+            let res = spotify::sync_spotify_account(&api, &uid, &token, move |pct, msg| {
+                let text = msg.to_string();
+                let weak_p = weak_prog.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak_p.upgrade() {
+                        let prof = ui.global::<Prof>();
+                        prof.set_spotify_percent(pct);
+                        prof.set_spotify_status(text.into());
+                    }
+                });
+            });
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak_bg.upgrade() else { return };
+                let prof = ui.global::<Prof>();
+                prof.set_spotify_busy(false);
+                match res {
+                    Ok(sum) => {
+                        now::reload_playlists();
+                        prof.set_spotify_percent(100);
+                        prof.set_spotify_status(format!(
+                            "Готово! В лайки добавлено: {}, создано плейлистов: {}, треков перенесено: {}.",
+                            sum.liked_added, sum.playlists_created, sum.tracks_added
+                        ).into());
+                    }
+                    Err(e) => {
+                        prof.set_spotify_percent(-1);
+                        prof.set_spotify_status(format!("Ошибка синхронизации: {e}").into());
+                    }
+                }
+            });
+        });
+    });
+    let spotify_last: Arc<std::sync::Mutex<Option<(String, api::Playlist)>>> = Default::default();
     let (weak_sp, p_sp, last_sp) = (ui.as_weak(), player.clone(), spotify_last.clone());
     prof.on_spotify_import(move |raw_input, raw_title| {
         let Some(ui) = weak_sp.upgrade() else { return };
@@ -763,6 +925,14 @@ fn bind_player(ui: &App, player: &Player, sleep: &Rc<RefCell<SleepTimer>>) {
         });
     });
     let now = ui.global::<Now>();
+    let p_claim = player.clone();
+    now.on_claim_remote(move || {
+        p_claim.send(Cmd::TransferDevice(None, Box::new(|res| {
+            if let Err(e) = res {
+                toast(format!("Не удалось перенести воспроизведение: {e}"));
+            }
+        })));
+    });
     let weak = ui.as_weak();
     now.on_seek_lyric(move |index, revision| {
         let Some(ui) = weak.upgrade() else { return };
