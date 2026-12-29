@@ -60,24 +60,24 @@ export component ExpressiveDock inherits Rectangle {
         Rectangle { x: 16px; y: parent.height - 2px; width: (parent.width - 32px)*clamp(root.progress,0,1); height: 2px; border-radius: 1px; background: Palette.primary; }
     }
     nav := Rectangle {
-        x: max(8px, (root.width - 780px)/2); y: root.has-track ? 64px : 0px;
-        width: min(root.width - 16px,780px); height: 63px; border-radius: Palette.glass ? 26px : 0px;
-        background: transparent;
-        if Palette.glass: GlassLens { radius: 26px; material: "regular"; strong: true; }
+        x: max(12px, (root.width - 540px)/2); y: root.has-track ? 64px : 2px;
+        width: min(root.width - 24px, 540px); height: 62px; border-radius: 28px;
+        background: Palette.glass ? transparent : Palette.container.with-alpha(0.95);
+        border-width: 1px;
+        border-color: Palette.outline.with-alpha(Palette.light ? 0.18 : 0.28);
+        if Palette.glass: GlassLens { radius: 28px; material: "regular"; strong: true; }
         animate background { duration: Palette.motion ? 180ms : 0ms; easing: ease-in-out; }
-        border-width: 0px;
         Rectangle {
-            x: root.selected * nav.width / 3 + (nav.width/3 - self.width)/2;
-            y:5px; width:76px; height:30px; border-radius:16px;
-            // Tonal, not primary: one accent per screen, and it belongs to playback.
-            background: Palette.glass ? #dbe8ff22 : Palette.raised;
-            animate x { duration: Palette.motion ? 420ms : 0ms; easing: Spatial.spring; }
-            if Palette.glass: GlassLens { radius:16px; material:"clear"; sample-scene:false; active:true; strong:true; }
+            x: root.selected * nav.width / 4 + (nav.width/4 - self.width)/2;
+            y: 6px; width: min(74px, nav.width/4 - 10px); height: 28px; border-radius: 14px;
+            background: Palette.glass ? #dbe8ff22 : Palette.primary.with-alpha(0.22);
+            animate x { duration: Palette.motion ? 360ms : 0ms; easing: Spatial.spring; }
+            if Palette.glass: GlassLens { radius:14px; material:"clear"; sample-scene:false; active:true; strong:true; }
         }
-        for item[i] in [{lab:"Главная",image:Glyph.house},{lab:"Поиск",image:Glyph.search},{lab:"Коллекция",image:Glyph.library}]: Rectangle {
-            x: i*parent.width/3; y: 0px; width: parent.width/3; height: parent.height;
-            Image { y: 8px; width: 23px; height: 23px; source: item.image; colorize: root.selected == i ? Palette.fg : Palette.muted; }
-            Text { y: 38px; width: parent.width; text: item.lab; font-size: 12px; font-weight: 500; color: root.selected == i ? Palette.fg : Palette.muted; horizontal-alignment: center; }
+        for item[i] in [{lab:"Главная",image:Glyph.house},{lab:"Поиск",image:Glyph.search},{lab:"Коллекция",image:Glyph.library},{lab:"Импорт",image:Glyph.download}]: Rectangle {
+            x: i*parent.width/4; y: 0px; width: parent.width/4; height: parent.height;
+            Image { y: 9px; width: 22px; height: 22px; source: item.image; colorize: root.selected == i ? Palette.primary : Palette.muted; }
+            Text { y: 38px; width: parent.width; text: item.lab; font-size: 11px; font-weight: root.selected == i ? 650 : 500; color: root.selected == i ? Palette.fg : Palette.muted; horizontal-alignment: center; overflow: elide; }
             Hit { caption: item.lab; activated => { root.select(i); } }
         }
     }
@@ -133,22 +133,29 @@ export component AppearanceSheet inherits Rectangle {
                 }
                 Text { x: 0px; y: 133px; width: parent.width; height: 24px; text: "Material 3 и Monet"; font-size: 14px; font-weight: 600; color: Palette.muted; }
                 for item[i] in [
-                    {name:"Сирень",color:#d7a4ef,shade:#513d60},{name:"Черника",color:#b9c3ff,shade:#515e8c},
-                    {name:"Розовый кварц",color:#ffb1d2,shade:#905471},{name:"Лес",color:#b6d2b2,shade:#536e59},
-                    {name:"Океан",color:#90d7e1,shade:#436e79},{name:"Янтарь",color:#f4c38b,shade:#89694b},
-                    {name:"Графит",color:#dadce2,shade:#6c6d79},{name:"Светлая MD3",color:#f4e7f5,shade:#a481af},
-                    {name:"Ink · Тёмная",color:#f5f5f5,shade:#101012},{name:"Paper · Светлая",color:#f6f6f4,shade:#171717},
-                    {name:"Monet · Тёмная",color:Palette.monet-dark[3],shade:Palette.monet-dark[0]},{name:"Monet · Светлая",color:Palette.monet-light[3],shade:Palette.monet-light[0]},
-                    {name:"deco9er",color:#ffffff,shade:#111112},{name:"Тёмная MD3",color:#d0bcff,shade:#141218}
+                    {id:14,name:"MD3 · Тёмная",color:#d0bcff,shade:#141218,check:#381e72},
+                    {id:7,name:"MD3 · Светлая",color:#6750a4,shade:#fef7ff,check:#ffffff},
+                    {id:11,name:"Monet · Тёмная",color:Palette.monet-dark[3],shade:Palette.monet-dark[0],check:Palette.monet-dark[4]},
+                    {id:12,name:"Monet · Светлая",color:Palette.monet-light[3],shade:Palette.monet-light[0],check:Palette.monet-light[4]},
+                    {id:0,name:"Сирень",color:#d7a4ef,shade:#281f30,check:#2a1236},
+                    {id:1,name:"Черника",color:#b9c3ff,shade:#202437,check:#14214d},
+                    {id:2,name:"Розовый кварц",color:#ffb1d2,shade:#352130,check:#45122e},
+                    {id:3,name:"Лес",color:#a9d1a6,shade:#1e2f26,check:#122e19},
+                    {id:4,name:"Океан",color:#8bd4df,shade:#1d333a,check:#0d323b},
+                    {id:5,name:"Янтарь",color:#f2c185,shade:#33281c,check:#3b2310},
+                    {id:6,name:"Графит",color:#dadce2,shade:#27272c,check:#202024},
+                    {id:9,name:"Чёрная",color:#1b1b1d,shade:#000000,check:#f5f5f5},
+                    {id:10,name:"Paper · Светлая",color:#eceae3,shade:#f7f6f2,check:#1b1b1d},
+                    {id:13,name:"deco9er",color:#ffffff,shade:#111112,check:#111112}
                 ]: option-row := Rectangle {
-                    property <int> theme-id: i < 8 ? i : i + 1;
+                    property <int> theme-id: item.id;
                     x: mod(i,body.columns)*(body.width + 6px)/body.columns;
                     y: 166px + floor(i/body.columns)*50px;
                     width: (body.width - (body.columns - 1)*6px)/body.columns; height: 46px; border-radius: 15px;
                     background: Palette.index == option-row.theme-id ? (Palette.light ? Palette.container : Palette.raised) : transparent;
                     Rectangle { x: 10px; y: 11px; width: 24px; height: 24px; border-radius: 12px; clip: true; background: item.color;
-                        Rectangle { x: 0px; y: 15px; width: parent.width; height: 9px; background: item.shade; }
-                        if Palette.index == option-row.theme-id: Path { x: 4px; y: 3px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: #1b2027; stroke-width: 2.5px; }
+                        if Palette.index != option-row.theme-id: Rectangle { x: 0px; y: 15px; width: parent.width; height: 9px; background: item.shade; }
+                        if Palette.index == option-row.theme-id: Path { x: 4px; y: 4px; width: 16px; height: 16px; viewbox-width: 20; viewbox-height: 20; commands: "M3 10 L8 15 L17 5"; stroke: item.check; stroke-width: 2.6px; }
                     }
                     Text { x: 43px; y: 0px; width: parent.width - 46px; height: parent.height; vertical-alignment: center; text: item.name;
                         font-size: parent.width < 151px ? 13px : 14px; font-weight: Palette.index == option-row.theme-id ? 650 : 500; color: Palette.fg; wrap: word-wrap; }

@@ -16,7 +16,9 @@ fn call<T>(f: impl FnOnce(&mut JNIEnv, JClass, &JObject) -> jni::errors::Result<
     })
 }
 pub fn get_theme() -> i32 {
-    theme_ids::normalize(call(|env, c, a| env.call_static_method(c, "getTheme", "(Landroid/content/Context;)I", &[a.into()])?.i()).unwrap_or(0))
+    call(|env, c, a| env.call_static_method(c, "getTheme", "(Landroid/content/Context;)I", &[a.into()])?.i())
+        .filter(|&v| theme_ids::valid(v))
+        .unwrap_or(14)
 }
 pub fn set_theme(i: i32) -> bool {
     if !theme_ids::valid(i) { return false; }
