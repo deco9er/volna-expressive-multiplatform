@@ -266,15 +266,33 @@ impl Worker {
         if let Some(e) = state.get("error").filter(|e| !e.is_null()) {
             return Err(format!("сервер отклонил состояние: {e}"));
         }
+        let status_v = &state["player_state"]["status"]["version"];
+        let queue_v = &state["player_state"]["player_queue"]["version"];
+        let status_ts = num(&status_v["timestamp_ms"]).unwrap_or(0);
+        let queue_ts = num(&queue_v["timestamp_ms"]).unwrap_or(0);
+        let active = state["active_device_id_optional"].as_str().unwrap_or_default();
+        if initial {
+            log(format!(
+                "ynison: connected active={active} started={} server={} status_ts={status_ts} queue_ts={queue_ts}",
+                self.started,
+                num(&state["timestamp_ms"]).unwrap_or(0)
+            ));
+        }
         // Даже первая попытка могла надолго задержаться из-за отсутствия сети.
+        // If we are actively playing locally, take over instead of aborting on phone/PC clock skew.
+        let local_paused = self.pending.status.is_none_or(|s| s.paused);
         let newer = |key: &str| {
             let v = &state["player_state"][key]["version"];
             foreign(v, &self.device) && num(&v["timestamp_ms"]).is_some_and(|t| t > self.started)
         };
-        if initial && (newer("status") || newer("player_queue")) {
+        if initial && local_paused && (newer("status") || newer("player_queue")) {
             log("ynison: начальная синхронизация пропущена — на сервере более новое состояние");
             let _ = self.events.send(Event::InitialConflict);
             return Ok(false);
+        }
+        if initial {
+            // Ensure our first publish timestamp is strictly newer than any remote clock skew.
+            self.sent = self.sent.max(status_ts).max(queue_ts);
         }
         for event in self.versions.observe(state, &self.device, initial) {
             match event {
