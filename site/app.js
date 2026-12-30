@@ -1,24 +1,12 @@
 (() => {
   "use strict";
 
-  // Exact tonal palettes from ui/expressive/palette.slint (stable IDs 0..=14)
+  // Selected tonal palettes from ui/expressive/palette.slint
   const THEMES = [
-    { id: 14, name: "MD3 · Тёмная", category: "MD3 и Monet", surface: "#141218", container: "#211f26", raised: "#2b2930", primary: "#d0bcff", onPrimary: "#381e72", fg: "#e6e0e9", muted: "#cac4d0", outline: "#938f99", tertiary: "#efb8c8", mono: false, light: false, featured: true },
-    { id: 7,  name: "MD3 · Светлая", category: "MD3 и Monet", surface: "#fef7ff", container: "#f3edf7", raised: "#e8e0ee", primary: "#6750a4", onPrimary: "#ffffff", fg: "#1d1b20", muted: "#49454f", outline: "#79747e", tertiary: "#7d5260", mono: false, light: true, featured: true },
-    { id: 11, name: "Monet · Тёмная", category: "MD3 и Monet", surface: "#11131b", container: "#20232e", raised: "#363947", primary: "#bac4ff", onPrimary: "#242e61", fg: "#e4e6f4", muted: "#c7c7d5", outline: "#8d91a4", tertiary: "#a8c7fa", mono: false, light: false, featured: true },
-    { id: 12, name: "Monet · Светлая", category: "MD3 и Monet", surface: "#f9f8ff", container: "#eff0fb", raised: "#e1e3ee", primary: "#45558f", onPrimary: "#ffffff", fg: "#181b25", muted: "#444957", outline: "#757b8d", tertiary: "#625b71", mono: false, light: true, featured: true },
-    { id: 13, name: "deco9er", category: "Выбор редакции", surface: "#000000", container: "#141416", raised: "#242428", primary: "#f3f3f3", onPrimary: "#111112", fg: "#f3f3f3", muted: "#aaaab2", outline: "#56565c", tertiary: "#c4c4c4", mono: true, light: false, featured: true },
-
-    { id: 0,  name: "Сирень", category: "Обычная", surface: "#110e16", container: "#281f30", raised: "#372a42", primary: "#d7a4ef", onPrimary: "#2a1236", fg: "#f7effb", muted: "#ccb8d6", outline: "#614d6a", tertiary: "#ff79be", mono: false, light: false, featured: false },
-    { id: 1,  name: "Черника", category: "Обычная", surface: "#0f121b", container: "#202437", raised: "#2f3854", primary: "#b9c3ff", onPrimary: "#14214d", fg: "#f1f3fc", muted: "#bcc5dc", outline: "#4d5975", tertiary: "#e496ff", mono: false, light: false, featured: false },
-    { id: 2,  name: "Розовый кварц", category: "Обычная", surface: "#190f17", container: "#352130", raised: "#4c2f44", primary: "#ffb1d2", onPrimary: "#45122e", fg: "#fff1f7", muted: "#dbc0d0", outline: "#78536a", tertiary: "#ff79be", mono: false, light: false, featured: false },
-    { id: 3,  name: "Лес", category: "Обычная", surface: "#0f1612", container: "#1e2f26", raised: "#2d4437", primary: "#a9d1a6", onPrimary: "#122e19", fg: "#eff7ef", muted: "#bdd1be", outline: "#4f6958", tertiary: "#cbdc75", mono: false, light: false, featured: false },
-    { id: 4,  name: "Океан", category: "Обычная", surface: "#0c171a", container: "#1d333a", raised: "#2b4952", primary: "#8bd4df", onPrimary: "#0d323b", fg: "#ebf8fa", muted: "#b2cfd3", outline: "#466a73", tertiary: "#aec7ff", mono: false, light: false, featured: false },
-    { id: 5,  name: "Янтарь", category: "Обычная", surface: "#19140e", container: "#33281c", raised: "#4a3925", primary: "#f2c185", onPrimary: "#3b2310", fg: "#fbf2e8", muted: "#dec8ad", outline: "#786248", tertiary: "#cbdc75", mono: false, light: false, featured: false },
-    { id: 6,  name: "Графит", category: "Обычная", surface: "#141417", container: "#27272c", raised: "#3a3a41", primary: "#dadce2", onPrimary: "#202024", fg: "#f5f5f8", muted: "#c2c2cc", outline: "#5a5a63", tertiary: "#aec7ff", mono: false, light: false, featured: false },
-    { id: 8,  name: "Стекло", category: "Обычная", surface: "#10141c", container: "#242e3b", raised: "#384556", primary: "#d6e5ff", onPrimary: "#132333", fg: "#f3f6fc", muted: "#b5c2d1", outline: "#7e8ca1", tertiary: "#aec7ff", mono: false, light: false, featured: false },
-    { id: 9,  name: "Чёрная", category: "Обычная", surface: "#000000", container: "#161618", raised: "#242428", primary: "#f5f5f5", onPrimary: "#0f0f11", fg: "#f5f5f5", muted: "#aeafb4", outline: "#3e3e44", tertiary: "#aeafb4", mono: true, light: false, featured: false },
-    { id: 10, name: "Paper · Светлая", category: "Обычная", surface: "#f7f6f2", container: "#eceae3", raised: "#e0ddd5", primary: "#1b1b1d", onPrimary: "#ffffff", fg: "#1b1b1d", muted: "#5a5a56", outline: "#b9b6ae", tertiary: "#5a5a56", mono: true, light: true, featured: false }
+    { id: 14, name: "MD3 · Тёмная", category: "MD3 и Monet", surface: "#141218", container: "#211f26", raised: "#2b2930", primary: "#d0bcff", onPrimary: "#381e72", fg: "#e6e0e9", muted: "#cac4d0", outline: "#938f99", tertiary: "#efb8c8", mono: false, light: false },
+    { id: 7,  name: "MD3 · Светлая", category: "MD3 и Monet", surface: "#fef7ff", container: "#f3edf7", raised: "#e8e0ee", primary: "#6750a4", onPrimary: "#ffffff", fg: "#1d1b20", muted: "#49454f", outline: "#79747e", tertiary: "#7d5260", mono: false, light: true },
+    { id: 11, name: "Monet · Тёмная", category: "MD3 и Monet", surface: "#11131b", container: "#20232e", raised: "#363947", primary: "#bac4ff", onPrimary: "#242e61", fg: "#e4e6f4", muted: "#c7c7d5", outline: "#8d91a4", tertiary: "#a8c7fa", mono: false, light: false },
+    { id: 13, name: "deco9er", category: "Выбор редакции", surface: "#000000", container: "#141416", raised: "#242428", primary: "#f3f3f3", onPrimary: "#111112", fg: "#f3f3f3", muted: "#aaaab2", outline: "#56565c", tertiary: "#c4c4c4", mono: true, light: false }
   ];
 
   // Fallback release data (always uses permanent latest/download URLs)
@@ -59,7 +47,6 @@
   const html = document.documentElement;
   const snackbar = document.getElementById("snackbar");
   const featuredGrid = document.getElementById("featuredThemes");
-  const classicGrid = document.getElementById("classicThemes");
   const tokenGrid = document.getElementById("tokenGrid");
   const tokenCategory = document.getElementById("tokenCategory");
   const tokenThemeName = document.getElementById("tokenThemeName");
@@ -149,46 +136,29 @@
   }
 
   function renderThemePickers() {
-    if (featuredGrid) {
-      featuredGrid.innerHTML = "";
-      THEMES.filter((t) => t.featured).forEach((t) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "theme-card";
-        btn.dataset.themeId = String(t.id);
-        btn.style.background = t.container;
-        btn.style.color = t.fg;
-        btn.innerHTML = `
-          <span class="theme-swatches" aria-hidden="true">
-            <span class="swatch-dot" style="background:${t.surface}"></span>
-            <span class="swatch-dot" style="background:${t.raised}"></span>
-            <span class="swatch-dot" style="background:${t.primary}"></span>
-          </span>
-          <span>
-            <span class="theme-card-name" style="display:block">${t.name}</span>
-            <span class="theme-card-cat">${t.category}</span>
-          </span>
-        `;
-        btn.addEventListener("click", () => applyTheme(t.id, true));
-        featuredGrid.appendChild(btn);
-      });
-    }
-
-    if (classicGrid) {
-      classicGrid.innerHTML = "";
-      THEMES.filter((t) => !t.featured).forEach((t) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "theme-chip";
-        btn.dataset.themeId = String(t.id);
-        btn.innerHTML = `
-          <span class="chip-color" style="background:${t.primary}" aria-hidden="true"></span>
-          <span>${t.name}</span>
-        `;
-        btn.addEventListener("click", () => applyTheme(t.id, true));
-        classicGrid.appendChild(btn);
-      });
-    }
+    if (!featuredGrid) return;
+    featuredGrid.innerHTML = "";
+    THEMES.forEach((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "theme-card";
+      btn.dataset.themeId = String(t.id);
+      btn.style.background = t.container;
+      btn.style.color = t.fg;
+      btn.innerHTML = `
+        <span class="theme-swatches" aria-hidden="true">
+          <span class="swatch-dot" style="background:${t.surface}"></span>
+          <span class="swatch-dot" style="background:${t.raised}"></span>
+          <span class="swatch-dot" style="background:${t.primary}"></span>
+        </span>
+        <span>
+          <span class="theme-card-name" style="display:block">${t.name}</span>
+          <span class="theme-card-cat">${t.category}</span>
+        </span>
+      `;
+      btn.addEventListener("click", () => applyTheme(t.id, true));
+      featuredGrid.appendChild(btn);
+    });
   }
 
   function renderTokens(theme) {
@@ -219,8 +189,7 @@
   // Quick light/dark toggle in header
   if (quickThemeBtn) {
     quickThemeBtn.addEventListener("click", () => {
-      const pairMap = { 14: 7, 7: 14, 11: 12, 12: 11, 13: 10, 9: 10, 10: 14 };
-      const nextId = pairMap[currentThemeId] ?? (THEMES.find((t) => t.id === currentThemeId)?.light ? 14 : 7);
+      const nextId = currentThemeId === 7 ? 14 : 7;
       applyTheme(nextId, true);
     });
   }

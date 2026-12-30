@@ -103,7 +103,7 @@
                 <circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/>
                 <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.12a1.64 1.64 0 0 1-.44-1.13c0-.92.75-1.66 1.67-1.66H16c3.31 0 6-2.69 6-6 0-4.96-4.49-8.4-10-8.4Z"/>
               </svg>
-              <span>Попробовать 15 тем</span>
+              <span>Попробовать 4 темы</span>
             </a>
           </div>
 
@@ -112,7 +112,7 @@
               <strong>Rust + Slint</strong> без Electron
             </span>
             <span class="meta-item" role="listitem">
-              <strong>15 палитр</strong> MD3, Monet, deco9er
+              <strong>4 темы</strong> MD3, Monet, deco9er
             </span>
             <span class="meta-item" role="listitem">
               <strong>GPL-3.0</strong> открытый код
@@ -427,19 +427,7 @@
         </div>
 
         <div class="theme-lab">
-          <div class="theme-featured-grid" id="featuredThemes" role="group" aria-label="Основные темы MD3, Monet и deco9er"></div>
-
-          <div class="theme-strip-wrap">
-            <div class="theme-strip-head">
-              <span class="strip-label">Остальные темы (ID 0–10)</span>
-              <label class="m3-switch">
-                <input type="checkbox" id="motionToggle" checked />
-                <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-label">Анимация и живой фон</span>
-              </label>
-            </div>
-            <div class="theme-chips" id="classicThemes" role="group" aria-label="Классические палитры"></div>
-          </div>
+          <div class="theme-featured-grid" id="featuredThemes" role="group" aria-label="Темы MD3, Monet и deco9er"></div>
 
           <div class="token-panel">
             <div class="token-panel-head">
@@ -447,7 +435,14 @@
                 <span class="token-category" id="tokenCategory">MD3 и Monet</span>
                 <h3 id="tokenThemeName">MD3 · Тёмная <span class="id-badge" id="tokenThemeId">ID 14</span></h3>
               </div>
-              <span class="token-hint">Нажмите на цвет, чтобы скопировать HEX</span>
+              <div class="token-panel-actions">
+                <label class="m3-switch">
+                  <input type="checkbox" id="motionToggle" checked />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                  <span class="switch-label">Анимация и живой фон</span>
+                </label>
+                <span class="token-hint">Нажмите на цвет, чтобы скопировать HEX</span>
+              </div>
             </div>
             <div class="token-grid" id="tokenGrid"></div>
           </div>
