@@ -89,7 +89,16 @@ unsafe fn register_user_hotkeys(hwnd: HWND, prev: &str, next: &str, play: &str) 
     for (i, (id, spec)) in [(HK_PREV, prev), (HK_NEXT, next), (HK_PLAY, play)].into_iter().enumerate() {
         let _ = UnregisterHotKey(hwnd, id);
         if let Some((mods, vk)) = parse_hotkey(spec) {
-            ok[i] = RegisterHotKey(hwnd, id, mods, vk) != 0;
+            let res = RegisterHotKey(hwnd, id, mods, vk);
+            ok[i] = res != 0;
+            if res == 0 {
+                let err = windows_sys::Win32::Foundation::GetLastError();
+                yamusic_core::config::log(format!("hotkey: RegisterHotKey id={id} spec='{spec}' failed err={err}"));
+            } else {
+                yamusic_core::config::log(format!("hotkey: registered id={id} spec='{spec}'"));
+            }
+        } else {
+            yamusic_core::config::log(format!("hotkey: parse failed id={id} spec='{spec}'"));
         }
     }
     ok
@@ -107,9 +116,17 @@ unsafe fn register_hotkeys(hwnd: HWND) {
     TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
     let [prev, next, play] = crate::storage::get_hotkeys();
     let _ = register_user_hotkeys(hwnd, &prev, &next, &play);
-    let _ = RegisterHotKey(hwnd, HK_MEDIA_PREV, MOD_NOREPEAT, VK_MEDIA_PREV_TRACK as u32);
-    let _ = RegisterHotKey(hwnd, HK_MEDIA_NEXT, MOD_NOREPEAT, VK_MEDIA_NEXT_TRACK as u32);
-    let _ = RegisterHotKey(hwnd, HK_MEDIA_PLAY, MOD_NOREPEAT, VK_MEDIA_PLAY_PAUSE as u32);
+    for (id, vk) in [
+        (HK_MEDIA_PREV, VK_MEDIA_PREV_TRACK as u32),
+        (HK_MEDIA_NEXT, VK_MEDIA_NEXT_TRACK as u32),
+        (HK_MEDIA_PLAY, VK_MEDIA_PLAY_PAUSE as u32),
+    ] {
+        let _ = UnregisterHotKey(hwnd, id);
+        if RegisterHotKey(hwnd, id, MOD_NOREPEAT, vk) == 0 {
+            let err = windows_sys::Win32::Foundation::GetLastError();
+            yamusic_core::config::log(format!("hotkey: media id={id} vk={vk:#x} failed err={err}"));
+        }
+    }
 }
 
 unsafe fn unregister_hotkeys(hwnd: HWND) {
@@ -167,7 +184,11 @@ fn attach(app: &crate::App) -> bool {
     unsafe {
         let taskbar = RegisterWindowMessageW(windows_sys::w!("TaskbarCreated"));
         let hwnd = window.hwnd.get() as HWND;
-        if SetWindowSubclass(hwnd, Some(events), ICON as usize, taskbar as usize) == 0 { return false; }
+        if SetWindowSubclass(hwnd, Some(events), ICON as usize, taskbar as usize) == 0 {
+            yamusic_core::config::log("hotkey: SetWindowSubclass failed");
+            return false;
+        }
+        yamusic_core::config::log(format!("hotkey: attached hwnd={hwnd:?}"));
         register_hotkeys(hwnd);
         if IsIconic(hwnd) != 0 { PostMessageW(hwnd, MINIMIZED, 0, 0); }
         true

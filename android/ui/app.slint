@@ -1371,10 +1371,15 @@ export component App inherits EdgeSwipeGuard {
         width: 0;
         height: 0;
         key-pressed(e) => {
-            if Prof.pc && root.logged-in && e.modifiers.control && !e.repeat {
-                if e.text == "k" || e.text == "K" || e.text == "л" || e.text == "Л" { root.select-tab(1); return accept; }
-                if Now.has-track && e.text == Key.RightArrow { Now.next(); return accept; }
-                if Now.has-track && e.text == Key.LeftArrow { Now.prev(); return accept; }
+            if Prof.pc && root.logged-in && !e.repeat {
+                if e.modifiers.control && (e.text == "k" || e.text == "K" || e.text == "л" || e.text == "Л") {
+                    root.select-tab(1); return accept;
+                }
+                if Now.has-track && e.modifiers.control {
+                    if e.text == Key.RightArrow { Now.next(); return accept; }
+                    if e.text == Key.LeftArrow { Now.prev(); return accept; }
+                    if e.modifiers.alt && e.text == " " { Now.play-pause(); return accept; }
+                }
             }
             if e.text != Key.Back && e.text != Key.Escape { return reject; }
             root.handle-back();

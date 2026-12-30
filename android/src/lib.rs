@@ -470,7 +470,7 @@ fn run() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
     {
         // Winit creates the native HWND once the event loop resumes.
-        tray::schedule(ui.as_weak(), 20);
+        tray::schedule(ui.as_weak(), 40);
     }
     let result = ui.run();
     #[cfg(not(target_os = "android"))]
