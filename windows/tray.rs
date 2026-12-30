@@ -13,7 +13,10 @@ const ICON: u32 = 1;
 const TRAY: u32 = WM_APP + 0x412;
 const MINIMIZED: u32 = TRAY + 1;
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{
+    mpsc::{self, Sender, SyncSender},
+    OnceLock,
+};
 
 const HK_PREV: i32 = 1;
 const HK_NEXT: i32 = 2;
@@ -22,7 +25,11 @@ const HK_MEDIA_PREV: i32 = 4;
 const HK_MEDIA_NEXT: i32 = 5;
 const HK_MEDIA_PLAY: i32 = 6;
 
-static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+enum HotkeyCmd {
+    Apply(String, String, String, SyncSender<[bool; 3]>),
+}
+
+static HOTKEY_TX: OnceLock<Sender<HotkeyCmd>> = OnceLock::new();
 
 /// Parses strings like `"Ctrl+Alt+Left"`, `"Ctrl+Shift+N"`, `"Alt+F9"`, `"MediaPlay"`.
 pub fn parse_hotkey(raw: &str) -> Option<(u32, u32)> {
@@ -39,10 +46,10 @@ pub fn parse_hotkey(raw: &str) -> Option<(u32, u32)> {
             "alt" => mods |= MOD_ALT,
             "shift" => mods |= MOD_SHIFT,
             "win" | "meta" | "super" => mods |= MOD_WIN,
-            "left" | "leftarrow" | "←" => vk = Some(VK_LEFT as u32),
-            "right" | "rightarrow" | "→" => vk = Some(VK_RIGHT as u32),
-            "up" | "uparrow" | "↑" => vk = Some(VK_UP as u32),
-            "down" | "downarrow" | "↓" => vk = Some(VK_DOWN as u32),
+            "left" | "leftarrow" | "←" | "влево" => vk = Some(VK_LEFT as u32),
+            "right" | "rightarrow" | "→" | "вправо" => vk = Some(VK_RIGHT as u32),
+            "up" | "uparrow" | "↑" | "вверх" => vk = Some(VK_UP as u32),
+            "down" | "downarrow" | "↓" | "вниз" => vk = Some(VK_DOWN as u32),
             "space" | "spacebar" | "пробел" => vk = Some(VK_SPACE as u32),
             "enter" | "return" => vk = Some(VK_RETURN as u32),
             "home" => vk = Some(VK_HOME as u32),
@@ -84,18 +91,18 @@ pub fn parse_hotkey(raw: &str) -> Option<(u32, u32)> {
     Some((mods, vk?))
 }
 
-unsafe fn register_user_hotkeys(hwnd: HWND, prev: &str, next: &str, play: &str) -> [bool; 3] {
+unsafe fn register_user_hotkeys(prev: &str, next: &str, play: &str) -> [bool; 3] {
     let mut ok = [false; 3];
     for (i, (id, spec)) in [(HK_PREV, prev), (HK_NEXT, next), (HK_PLAY, play)].into_iter().enumerate() {
-        let _ = UnregisterHotKey(hwnd, id);
+        let _ = UnregisterHotKey(null_mut(), id);
         if let Some((mods, vk)) = parse_hotkey(spec) {
-            let res = RegisterHotKey(hwnd, id, mods, vk);
+            let res = RegisterHotKey(null_mut(), id, mods, vk);
             ok[i] = res != 0;
             if res == 0 {
                 let err = windows_sys::Win32::Foundation::GetLastError();
                 yamusic_core::config::log(format!("hotkey: RegisterHotKey id={id} spec='{spec}' failed err={err}"));
             } else {
-                yamusic_core::config::log(format!("hotkey: registered id={id} spec='{spec}'"));
+                yamusic_core::config::log(format!("hotkey: registered id={id} spec='{spec}' (thread)"));
             }
         } else {
             yamusic_core::config::log(format!("hotkey: parse failed id={id} spec='{spec}'"));
@@ -104,36 +111,55 @@ unsafe fn register_user_hotkeys(hwnd: HWND, prev: &str, next: &str, play: &str) 
     ok
 }
 
+fn ensure_hotkey_thread() -> &'static Sender<HotkeyCmd> {
+    HOTKEY_TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<HotkeyCmd>();
+        std::thread::Builder::new()
+            .name("volna-hotkeys".into())
+            .spawn(move || unsafe {
+                let [prev, next, play] = crate::storage::get_hotkeys();
+                let _ = register_user_hotkeys(&prev, &next, &play);
+                for (id, vk) in [
+                    (HK_MEDIA_PREV, VK_MEDIA_PREV_TRACK as u32),
+                    (HK_MEDIA_NEXT, VK_MEDIA_NEXT_TRACK as u32),
+                    (HK_MEDIA_PLAY, VK_MEDIA_PLAY_PAUSE as u32),
+                ] {
+                    let _ = UnregisterHotKey(null_mut(), id);
+                    if RegisterHotKey(null_mut(), id, MOD_NOREPEAT, vk) == 0 {
+                        let err = windows_sys::Win32::Foundation::GetLastError();
+                        yamusic_core::config::log(format!("hotkey: media id={id} vk={vk:#x} failed err={err}"));
+                    }
+                }
+                let mut msg = MSG::default();
+                loop {
+                    while let Ok(cmd) = rx.try_recv() {
+                        match cmd {
+                            HotkeyCmd::Apply(p, n, pl, reply) => {
+                                let res = register_user_hotkeys(&p, &n, &pl);
+                                let _ = reply.send(res);
+                            }
+                        }
+                    }
+                    while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                        if msg.message == WM_HOTKEY {
+                            dispatch_hotkey(msg.wParam as i32);
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            })
+            .expect("spawn volna-hotkeys thread");
+        tx
+    })
+}
+
 pub fn apply_hotkeys(prev: &str, next: &str, play: &str) -> [bool; 3] {
-    let raw = TRAY_HWND.load(Ordering::SeqCst);
-    if raw == 0 {
-        return [parse_hotkey(prev).is_some(), parse_hotkey(next).is_some(), parse_hotkey(play).is_some()];
+    let tx = ensure_hotkey_thread();
+    let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+    if tx.send(HotkeyCmd::Apply(prev.to_string(), next.to_string(), play.to_string(), reply_tx)).is_err() {
+        return [false; 3];
     }
-    unsafe { register_user_hotkeys(raw as HWND, prev, next, play) }
-}
-
-unsafe fn register_hotkeys(hwnd: HWND) {
-    TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
-    let [prev, next, play] = crate::storage::get_hotkeys();
-    let _ = register_user_hotkeys(hwnd, &prev, &next, &play);
-    for (id, vk) in [
-        (HK_MEDIA_PREV, VK_MEDIA_PREV_TRACK as u32),
-        (HK_MEDIA_NEXT, VK_MEDIA_NEXT_TRACK as u32),
-        (HK_MEDIA_PLAY, VK_MEDIA_PLAY_PAUSE as u32),
-    ] {
-        let _ = UnregisterHotKey(hwnd, id);
-        if RegisterHotKey(hwnd, id, MOD_NOREPEAT, vk) == 0 {
-            let err = windows_sys::Win32::Foundation::GetLastError();
-            yamusic_core::config::log(format!("hotkey: media id={id} vk={vk:#x} failed err={err}"));
-        }
-    }
-}
-
-unsafe fn unregister_hotkeys(hwnd: HWND) {
-    TRAY_HWND.store(0, Ordering::SeqCst);
-    for id in [HK_PREV, HK_NEXT, HK_PLAY, HK_MEDIA_PREV, HK_MEDIA_NEXT, HK_MEDIA_PLAY] {
-        let _ = UnregisterHotKey(hwnd, id);
-    }
+    reply_rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap_or([false; 3])
 }
 
 #[cfg(test)]
@@ -156,6 +182,7 @@ mod hotkey_tests {
 }
 
 fn dispatch_hotkey(id: i32) {
+    yamusic_core::config::log(format!("hotkey: fired id={id}"));
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(app) = crate::UI.get().and_then(|w| w.upgrade()) {
             if !app.get_logged_in() { return; }
@@ -171,6 +198,8 @@ fn dispatch_hotkey(id: i32) {
 }
 
 pub fn schedule(weak: slint::Weak<crate::App>, attempts: u32) {
+    // Dedicated hotkey thread starts immediately without waiting for winit's HWND.
+    let _ = ensure_hotkey_thread();
     slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
         let Some(app) = weak.upgrade() else { return };
         if !attach(&app) && attempts > 0 { schedule(weak, attempts - 1); }
@@ -188,8 +217,7 @@ fn attach(app: &crate::App) -> bool {
             yamusic_core::config::log("hotkey: SetWindowSubclass failed");
             return false;
         }
-        yamusic_core::config::log(format!("hotkey: attached hwnd={hwnd:?}"));
-        register_hotkeys(hwnd);
+        yamusic_core::config::log(format!("tray: attached hwnd={hwnd:?}"));
         if IsIconic(hwnd) != 0 { PostMessageW(hwnd, MINIMIZED, 0, 0); }
         true
     }
@@ -249,10 +277,6 @@ unsafe fn menu(hwnd: HWND) {
 unsafe extern "system" fn events(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM,
                                id: usize, taskbar: usize) -> LRESULT {
     match msg {
-        WM_HOTKEY => {
-            dispatch_hotkey(wp as i32);
-            return 0;
-        }
         WM_APPCOMMAND => {
             let cmd = ((lp as usize >> 16) & 0x0fff) as u32;
             if matches!(cmd, APPCOMMAND_MEDIA_NEXTTRACK | APPCOMMAND_MEDIA_PREVIOUSTRACK | APPCOMMAND_MEDIA_PLAY_PAUSE) {
@@ -291,7 +315,6 @@ unsafe extern "system" fn events(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM,
             return 0;
         }
         WM_NCDESTROY => {
-            unregister_hotkeys(hwnd);
             notify(hwnd, NIM_DELETE);
             RemoveWindowSubclass(hwnd, Some(events), id);
         }
