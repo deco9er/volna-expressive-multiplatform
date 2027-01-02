@@ -1441,28 +1441,36 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             PageData::new("Новые релизы", load_blocks(api,&defs))
         }
         Key::Saved => {
-            let base = sys::music_dir().ok_or("Недоступна папка Музыка")?.join("Яндекс Музыка");
-            let mut out = Vec::new();
-            if base.is_dir() {
-                let mut dirs = vec![base.clone()];
-                let mut visited = 0;
-                while let Some(dir) = dirs.pop() {
-                    let entries = std::fs::read_dir(dir).map_err(|_| "Нет доступа к папке сохранённых файлов")?;
-                    for entry in entries.flatten() {
-                        visited += 1;
-                        if visited > 2500 { break; }
-                        let Ok(kind) = entry.file_type() else { continue };
-                        let path = entry.path();
-                        if kind.is_dir() { dirs.push(path); continue; }
-                        if kind.is_file() && path.extension().and_then(|v| v.to_str()).is_some_and(|ext|
-                            ["mp3","flac","m4a","ogg","wav","aac","opus"].contains(&ext.to_ascii_lowercase().as_str())) {
-                            if let Ok(rel) = path.strip_prefix(&base) { out.push(rel.to_string_lossy().to_string()); }
+            let mut items = std::collections::BTreeSet::new();
+            #[cfg(target_os = "android")]
+            for entry in sys::list_saved_mediastore() {
+                items.insert(entry);
+            }
+            let base = sys::music_dir().map(|m| m.join("Яндекс Музыка"));
+            if let Some(base) = base {
+                if base.is_dir() {
+                    let mut dirs = vec![base.clone()];
+                    let mut visited = 0;
+                    while let Some(dir) = dirs.pop() {
+                        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+                        for entry in entries.flatten() {
+                            visited += 1;
+                            if visited > 2500 { break; }
+                            let Ok(kind) = entry.file_type() else { continue };
+                            let path = entry.path();
+                            if kind.is_dir() { dirs.push(path); continue; }
+                            if kind.is_file() && path.extension().and_then(|v| v.to_str()).is_some_and(|ext|
+                                ["mp3","flac","m4a","ogg","wav","aac","opus"].contains(&ext.to_ascii_lowercase().as_str())) {
+                                if let Ok(rel) = path.strip_prefix(&base) {
+                                    items.insert(rel.to_string_lossy().replace('\\', "/"));
+                                }
+                            }
                         }
+                        if visited > 2500 { break; }
                     }
-                    if visited > 2500 { break; }
                 }
             }
-            out.sort_unstable();
+            let out: Vec<String> = items.into_iter().collect();
             let text = if out.is_empty() { "Пока нет сохранённых файлов в Музыка/Яндекс Музыка".into() } else { out.join("\n") };
             PageData::new("Загрузки", vec![Block {text,..Block::new(TEXT,"Сохранённые файлы")}])
         }

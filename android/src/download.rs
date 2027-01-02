@@ -7,6 +7,8 @@ use std::sync::Arc;
 use yamusic_core::api::{self, Api, Track};
 use yamusic_core::config::log;
 use yamusic_core::data::save::{save_track, saved_already, Naming};
+#[cfg(target_os = "android")]
+use yamusic_core::data::save::{file_name_max, track_file_stem};
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -27,24 +29,29 @@ pub fn start(api: Arc<Api>, folder: &Path, naming: Naming, tracks: Vec<Track>) {
         toast("Скачивание уже идёт");
         return;
     }
-    let dir = music.join("Яндекс Музыка").join(folder);
+    let folder = folder.to_path_buf();
+    let dir = music.join("Яндекс Музыка").join(&folder);
     // Lossless качаем, когда в настройках выбрано «Превосходное».
     let flac = api::QUALITY.load(Ordering::Relaxed) == 0;
     let total = tracks.len();
-    toast(if total == 1 { "Скачиваем трек".into() } else { format!("Скачиваем {}", crate::pages::tracks_word(total as u64)) });
+    toast(if total == 1 { "Скачиваем трек…".into() } else { format!("Скачиваем {}", crate::pages::tracks_word(total as u64)) });
     std::thread::spawn(move || {
         let tmp = sys::cache_base().join("downloads");
-        let (mut ok, mut failed) = (0, 0);
+        let (mut ok, mut skipped, mut failed) = (0, 0, 0);
         for t in &tracks {
-            if saved_already(&dir, t, naming) {
+            if is_already_saved(&dir, &folder, t, naming) {
                 ok += 1;
+                skipped += 1;
                 continue;
             }
             match save_track(&api, &tmp, t, naming, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &AtomicBool::new(false))
-                .and_then(|file| move_to(&file, &dir))
+                .and_then(|file| publish_file(&file, &dir, &folder, t))
             {
-                Ok(path) => {
+                Ok(Some(path)) => {
                     sys::scan_file(&path);
+                    ok += 1;
+                }
+                Ok(None) => {
                     ok += 1;
                 }
                 Err(e) => {
@@ -54,13 +61,55 @@ pub fn start(api: Arc<Api>, folder: &Path, naming: Naming, tracks: Vec<Track>) {
             }
         }
         BUSY.store(false, Ordering::SeqCst);
-        toast(match (total, failed) {
-            (1, 0) => "Трек сохранён в «Музыку»".into(),
-            (1, _) => "Не удалось скачать трек".into(),
-            (_, 0) => format!("Скачано {ok} из {total}"),
+        toast(match (total, skipped, failed) {
+            (1, 1, 0) => "Трек уже сохранён в Музыка/Яндекс Музыка".into(),
+            (1, _, 0) => "Сохранено в Музыка/Яндекс Музыка".into(),
+            (1, _, _) => "Не удалось скачать трек".into(),
+            (_, _, 0) => format!("Скачано {ok} из {total}"),
             _ => format!("Скачано {ok} из {total}, не удалось {failed}"),
         });
     });
+}
+
+fn is_already_saved(dir: &Path, _folder: &Path, t: &Track, naming: Naming) -> bool {
+    if saved_already(dir, t, naming) {
+        return true;
+    }
+    #[cfg(target_os = "android")]
+    {
+        let old = file_name_max(&format!("{} — {}", t.artists, t.title), 120);
+        let stem = track_file_stem(t, naming);
+        let mut candidates = Vec::with_capacity(8);
+        for s in [stem, old] {
+            for ext in ["mp3", "m4a", "aac", "flac"] {
+                candidates.push(format!("{s}.{ext}"));
+            }
+        }
+        return sys::audio_exists_mediastore(_folder, &candidates);
+    }
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+/// На Android 10+ сохраняет через MediaStore, на старых Android и десктопе — в `dir`.
+/// Возвращает `Ok(None)`, если файл уже опубликован через MediaStore (scan_file не нужен).
+fn publish_file(file: &Path, dir: &Path, _folder: &Path, _t: &Track) -> Result<Option<PathBuf>, String> {
+    #[cfg(target_os = "android")]
+    {
+        match sys::save_audio_mediastore(file, _folder, &_t.title, &_t.artists, &_t.album_title) {
+            Ok(Some(_)) => {
+                let _ = std::fs::remove_file(file);
+                return Ok(None);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                log(format!("MediaStore {}: {e}", _t.id));
+                // Fallback to direct copy only if MediaStore failed unexpectedly.
+                return move_to(file, dir).map(Some).map_err(|_| e);
+            }
+        }
+    }
+    move_to(file, dir).map(Some)
 }
 
 /// Перенести готовый трек из кэша в «Музыку»: создать там .part Android 11+ не даёт.

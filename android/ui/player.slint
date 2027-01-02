@@ -444,7 +444,7 @@ export component Player inherits Rectangle {
                 width: body.width - self.x;
                 height: 300px;
                 property <length> inner: self.width - 2*root.side;
-                property <length> meta-width: max(1px,self.inner - 68px);
+                property <length> meta-width: max(1px,self.inner - 112px);
                 TrackMetadata {
                     x:root.side + root.follow * 0.22; y:14px; width:controls.meta-width; height:66px; centered:false;
                     revision:Now.track-revision; title:Now.version == "" ? Now.title : Now.title + " (" + Now.version + ")"; artists:Now.artists;
@@ -455,6 +455,11 @@ export component Player inherits Rectangle {
                     clicked => { root.open = false; Now.open-album(); } }
                 TouchArea { x: root.side; y: 55px; width: controls.meta-width; height: 27px;
                     clicked => { root.open = false; Now.open-artist(-1); } }
+                PlayerButton {
+                    x: controls.width - root.side - 83px; y: 9px; width: 44px; height: 48px; icon-size: 23px;
+                    glyph: Glyph.download; ink: Palette.fg;
+                    label: "Скачать трек"; activated => { Now.download(); }
+                }
                 PlayerButton {
                     x: controls.width - root.side - 37px; y: 9px; width: 48px; height: 48px; icon-size: 26px;
                     glyph: Now.liked ? Glyph.heart-solid : Glyph.heart; ink: Now.liked ? Palette.primary : Palette.fg; checkable:true; checked:Now.liked;
@@ -895,7 +900,7 @@ export component Player inherits Rectangle {
         Text { x: 65px; width: parent.width - 81px; y: root.header-y + 8px; height: 36px; text: "Действия плеера"; color: Palette.fg; font-size: 23px; font-weight: 700; }
         Flickable {
             x: (parent.width - self.width)/2; y: root.header-y + 58px; width: min(parent.width - 28px,620px); height: parent.height - self.y;
-            content-width: self.width; content-height: max(self.height,620px);
+            content-width: self.width; content-height: max(self.height,680px);
             VerticalLayout {
                 alignment: start; spacing: 2px; padding-bottom: 30px;
                 PlayerMenuRow { glyph: Glyph.list-music; label: "Очередь"; activate => { root.options-open = false; root.queue-open = true; } }
@@ -904,6 +909,7 @@ export component Player inherits Rectangle {
                 PlayerMenuRow { glyph: Now.icons.lyrics; label: "Текст песни"; available: Now.has-lyrics; status: Now.has-lyrics ? "" : "Нет"; activate => { root.options-open = false; root.lyrics-full = true; } }
                 PlayerMenuRow { glyph: Now.icons.dislike; label: "Не нравится"; activate => { root.options-open = false; Now.dislike(); } }
                 PlayerMenuRow { glyph: Now.icons.share; label: "Поделиться"; activate => { root.options-open = false; Now.share(); } }
+                PlayerMenuRow { glyph: Glyph.download; label: "Скачать трек"; activate => { root.options-open = false; Now.download(); } }
                 PlayerMenuRow { glyph: Glyph.audio-waveform; label: "Моя волна по треку"; activate => { root.options-open = false; Now.track-wave(); } }
                 PlayerMenuRow { glyph: Glyph.headphones; label: "Слушать на устройстве"; activate => { root.options-open = false; root.open-devices(); } }
                 if !root.desktop: PlayerMenuRow { glyph: Glyph.clock-3; label: "Таймер сна"; status: Now.timer-on ? "Вкл." : ""; activate => { root.options-open = false; root.open-timer(); } }

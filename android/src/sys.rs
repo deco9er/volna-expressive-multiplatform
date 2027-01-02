@@ -174,11 +174,11 @@ pub fn scan_file(path: &std::path::Path) {
     });
 }
 
-/// Можно ли писать в «Музыку». До Android 10 включительно на это нужно разрешение: спросим его.
+/// Можно ли писать в «Музыку». На Android 10+ MediaStore работает без разрешения; до Android 9 спрашиваем.
 pub fn storage_permission() -> bool {
     with_env(|env, activity| {
         let sdk = env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?.i()?;
-        if sdk > 29 {
+        if sdk >= 29 {
             return Ok(true);
         }
         let perm = env.new_string("android.permission.WRITE_EXTERNAL_STORAGE")?;
@@ -190,6 +190,119 @@ pub fn storage_permission() -> bool {
         Ok(granted)
     })
     .unwrap_or(false)
+}
+
+/// Сохранить аудиофайл в Music/Яндекс Музыка через MediaStore на Android 10+.
+/// Ok(None) означает Android < 10 (используется файловый fallback + scan_file).
+pub fn save_audio_mediastore(
+    file: &std::path::Path,
+    subdir: &std::path::Path,
+    title: &str,
+    artist: &str,
+    album: &str,
+) -> Result<Option<String>, String> {
+    let Some(name) = file.file_name().and_then(|n| n.to_str()) else {
+        return Err("пустое имя файла".into());
+    };
+    let subdir_str = subdir.to_string_lossy().replace('\\', "/");
+    let res = with_env(|env, activity| {
+        env.with_local_frame(16, |env| {
+            let loader = env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+            let cls_name = env.new_string("io.github.spolzermod.yamusicrs.MediaSaver")?;
+            let cls = env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&cls_name)])?.l()?;
+            let j_src = env.new_string(file.to_string_lossy().as_ref())?;
+            let j_sub = env.new_string(&subdir_str)?;
+            let j_name = env.new_string(name)?;
+            let j_title = env.new_string(title)?;
+            let j_artist = env.new_string(artist)?;
+            let j_album = env.new_string(album)?;
+            let out = env.call_static_method(
+                JClass::from(cls),
+                "saveAudio",
+                "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                &[
+                    JValue::Object(activity),
+                    JValue::Object(&j_src),
+                    JValue::Object(&j_sub),
+                    JValue::Object(&j_name),
+                    JValue::Object(&j_title),
+                    JValue::Object(&j_artist),
+                    JValue::Object(&j_album),
+                ],
+            )?.l()?;
+            java_string(env, out)
+        })
+    }).ok_or_else(|| "JNI MediaSaver недоступен".to_string())?;
+    if res == "legacy" {
+        Ok(None)
+    } else if let Some(dest) = res.strip_prefix("ok:") {
+        Ok(Some(dest.to_string()))
+    } else if let Some(err) = res.strip_prefix("err:") {
+        Err(err.to_string())
+    } else {
+        Err(format!("неожиданный ответ MediaSaver: {res}"))
+    }
+}
+
+/// Проверить через MediaStore, есть ли уже один из файлов в Music/Яндекс Музыка[/subdir].
+pub fn audio_exists_mediastore(subdir: &std::path::Path, candidates: &[String]) -> bool {
+    if candidates.is_empty() {
+        return false;
+    }
+    let subdir_str = subdir.to_string_lossy().replace('\\', "/");
+    with_env(|env, activity| {
+        let cap = 16i32.saturating_add(i32::try_from(candidates.len()).unwrap_or(16));
+        env.with_local_frame(cap, |env| {
+            let loader = env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+            let cls_name = env.new_string("io.github.spolzermod.yamusicrs.MediaSaver")?;
+            let cls = env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&cls_name)])?.l()?;
+            let j_sub = env.new_string(&subdir_str)?;
+            let arr = env.new_object_array(candidates.len() as i32, "java/lang/String", &JObject::null())?;
+            for (i, c) in candidates.iter().enumerate() {
+                let s = env.new_string(c)?;
+                env.set_object_array_element(&arr, i as i32, s)?;
+            }
+            let exists = env.call_static_method(
+                JClass::from(cls),
+                "existsAudio",
+                "(Landroid/content/Context;Ljava/lang/String;[Ljava/lang/String;)Z",
+                &[JValue::Object(activity), JValue::Object(&j_sub), JValue::Object(&arr)],
+            )?.z()?;
+            Ok(exists)
+        })
+    }).unwrap_or(false)
+}
+
+/// Список файлов в Music/Яндекс Музыка через MediaStore (Android 10+).
+pub fn list_saved_mediastore() -> Vec<String> {
+    with_env(|env, activity| {
+        env.with_local_frame(16, |env| {
+            let loader = env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+            let cls_name = env.new_string("io.github.spolzermod.yamusicrs.MediaSaver")?;
+            let cls = env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&cls_name)])?.l()?;
+            let obj = env.call_static_method(
+                JClass::from(cls),
+                "listSaved",
+                "(Landroid/content/Context;)[Ljava/lang/String;",
+                &[JValue::Object(activity)],
+            )?.l()?;
+            if obj.as_raw().is_null() {
+                return Ok(Vec::new());
+            }
+            let arr = jni::objects::JObjectArray::from(obj);
+            let len = env.get_array_length(&arr)?;
+            let mut out = Vec::with_capacity(len.max(0) as usize);
+            for i in 0..len {
+                let elem = env.get_object_array_element(&arr, i)?;
+                if !elem.as_raw().is_null() {
+                    if let Ok(s) = java_string(env, elem) {
+                        out.push(s);
+                    }
+                }
+            }
+            Ok(out)
+        })
+    }).unwrap_or_default()
 }
 
 /// Preserve the task (and playback) rather than destroying NativeActivity.
