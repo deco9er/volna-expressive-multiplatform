@@ -24,6 +24,11 @@ pub fn music_dir() -> Option<PathBuf> {
     output.filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok())
         .filter(|s| !s.trim().is_empty()).map(|s| PathBuf::from(s.trim())).or_else(|| Some(home().join("Music")))
 }
+pub fn downloads_dir() -> Option<PathBuf> {
+    let output = Command::new("xdg-user-dir").arg("DOWNLOAD").output().ok();
+    output.filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok())
+        .filter(|s| !s.trim().is_empty()).map(|s| PathBuf::from(s.trim())).or_else(|| Some(home().join("Downloads")))
+}
 pub fn cache_base() -> PathBuf { config::cache_dir() }
 pub fn storage_permission() -> bool { music_dir().is_some_and(|p| std::fs::create_dir_all(p).is_ok()) }
 pub fn scan_file(_: &Path) {}

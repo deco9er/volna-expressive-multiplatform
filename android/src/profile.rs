@@ -221,6 +221,8 @@ pub fn bind(ui: &App, player: &Player) {
     p.set_cover_motion(c.android_cover_motion);
     p.set_background_response(c.android_background_response.min(100) as i32);
     p.set_crossfade(c.crossfade_secs > 0);
+    p.set_download_to_downloads(c.download_dir == "downloads");
+    p.set_download_flac(c.download_flac);
     p.set_updates(c.volna_updates_enabled.unwrap_or(true));
     yamusic_core::update::CHECKS.set_enabled(p.get_updates());
     start_updates(ui);
@@ -248,6 +250,8 @@ pub fn bind(ui: &App, player: &Player) {
             pl.send(Cmd::AllowExplicit(allow));
         }
         c.allow_explicit = allow;
+        c.download_dir = if p.get_download_to_downloads() { "downloads".into() } else { String::new() };
+        c.download_flac = p.get_download_flac();
         c.add_to_end = p.get_to_end();
         c.android_motion = p.get_wave_motion();
         let fps = p.get_frame_rate_limit().clamp(15, 240);

@@ -57,6 +57,8 @@ export global Prof {
     in-out property <bool> cover-motion: true;
     in-out property <int> background-response: 50;
     in-out property <bool> crossfade;
+    in-out property <bool> download-to-downloads;
+    in-out property <bool> download-flac;
     in-out property <bool> updates;
     in-out property <bool> eq-on;
     in-out property <int> eq-preset;
@@ -292,6 +294,7 @@ component SettingsPage inherits Screen {
     private property <bool> visual-expanded;
     private property <bool> audio-expanded;
     private property <bool> playback-expanded;
+    private property <bool> download-expanded;
     private property <bool> quality-expanded;
     private property <bool> eq-expanded;
     title: "Настройки";
@@ -515,6 +518,40 @@ component SettingsPage inherits Screen {
                     }
                 }
                 if Prof.hotkey-status != "": Text { text: Prof.hotkey-status; color: Palette.primary; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Скачивание треков";
+            text: (Prof.download-to-downloads ? "Загрузки/Volna" : "Музыка/Яндекс Музыка") + " · " + (Prof.download-flac ? "FLAC / MP3" : "Всегда MP3");
+            clicked => { root.download-expanded = !root.download-expanded; }
+        }
+        if root.download-expanded: VerticalLayout {
+            Text { text: "Папка сохранения"; color: Palette.muted; font-size: 12px; font-weight: 600; height: 22px; }
+            SetRow {
+                title: "Музыка (Музыка/Яндекс Музыка)";
+                kind: 3;
+                on: !Prof.download-to-downloads;
+                clicked => { Prof.download-to-downloads = false; Prof.changed(); }
+            }
+            SetRow {
+                title: "Загрузки (Загрузки/Volna)";
+                kind: 3;
+                on: Prof.download-to-downloads;
+                clicked => { Prof.download-to-downloads = true; Prof.changed(); }
+            }
+            Text { text: "Формат файла"; color: Palette.muted; font-size: 12px; font-weight: 600; height: 22px; }
+            SetRow {
+                title: "Всегда MP3 (с тегами и обложкой)";
+                kind: 3;
+                on: !Prof.download-flac;
+                clicked => { Prof.download-flac = false; Prof.changed(); }
+            }
+            SetRow {
+                title: "FLAC (если есть, иначе MP3)";
+                kind: 3;
+                on: Prof.download-flac;
+                clicked => { Prof.download-flac = true; Prof.changed(); }
             }
         }
         Section { text: "Инструменты"; }

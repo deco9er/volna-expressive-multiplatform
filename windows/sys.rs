@@ -69,6 +69,7 @@ pub fn set_keep_screen_on(keep:bool)->bool {
     unsafe {SetThreadExecutionState(if keep {ES_CONTINUOUS | ES_DISPLAY_REQUIRED} else {ES_CONTINUOUS}) != 0}
 }
 pub fn music_dir()->Option<PathBuf>{std::env::var_os("USERPROFILE").map(|v|PathBuf::from(v).join("Music"))}
+pub fn downloads_dir()->Option<PathBuf>{std::env::var_os("USERPROFILE").map(|v|PathBuf::from(v).join("Downloads"))}
 pub fn cache_base()->PathBuf {config::cache_dir()}
 pub fn storage_permission()->bool {music_dir().is_some_and(|p|std::fs::create_dir_all(p).is_ok())}
 pub fn scan_file(_: &Path) {} // Explorer observes filesystem changes without a MediaStore scan.

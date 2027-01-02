@@ -158,6 +158,24 @@ pub fn music_dir() -> Option<PathBuf> {
     .map(PathBuf::from)
 }
 
+/// Общая папка «Загрузки» во внешней памяти.
+pub fn downloads_dir() -> Option<PathBuf> {
+    with_env(|env, _| {
+        let kind = env.get_static_field("android/os/Environment", "DIRECTORY_DOWNLOADS", "Ljava/lang/String;")?.l()?;
+        let dir = env
+            .call_static_method(
+                "android/os/Environment",
+                "getExternalStoragePublicDirectory",
+                "(Ljava/lang/String;)Ljava/io/File;",
+                &[JValue::Object(&kind)],
+            )?
+            .l()?;
+        let path = env.call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])?.l()?;
+        java_string(env, path)
+    })
+    .map(PathBuf::from)
+}
+
 /// Показать файл в медиатеке, чтобы его сразу видели другие плееры.
 pub fn scan_file(path: &std::path::Path) {
     with_env(|env, activity| {
@@ -192,7 +210,7 @@ pub fn storage_permission() -> bool {
     .unwrap_or(false)
 }
 
-/// Сохранить аудиофайл в Music/Яндекс Музыка через MediaStore на Android 10+.
+/// Сохранить аудиофайл в Music/Яндекс Музыка или Download/Volna через MediaStore на Android 10+.
 /// Ok(None) означает Android < 10 (используется файловый fallback + scan_file).
 pub fn save_audio_mediastore(
     file: &std::path::Path,
@@ -200,6 +218,7 @@ pub fn save_audio_mediastore(
     title: &str,
     artist: &str,
     album: &str,
+    use_downloads: bool,
 ) -> Result<Option<String>, String> {
     let Some(name) = file.file_name().and_then(|n| n.to_str()) else {
         return Err("пустое имя файла".into());
@@ -219,7 +238,7 @@ pub fn save_audio_mediastore(
             let out = env.call_static_method(
                 JClass::from(cls),
                 "saveAudio",
-                "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;",
                 &[
                     JValue::Object(activity),
                     JValue::Object(&j_src),
@@ -228,6 +247,7 @@ pub fn save_audio_mediastore(
                     JValue::Object(&j_title),
                     JValue::Object(&j_artist),
                     JValue::Object(&j_album),
+                    JValue::Bool(use_downloads as u8),
                 ],
             )?.l()?;
             java_string(env, out)
@@ -244,8 +264,8 @@ pub fn save_audio_mediastore(
     }
 }
 
-/// Проверить через MediaStore, есть ли уже один из файлов в Music/Яндекс Музыка[/subdir].
-pub fn audio_exists_mediastore(subdir: &std::path::Path, candidates: &[String]) -> bool {
+/// Проверить через MediaStore, есть ли уже один из файлов в выбранной папке.
+pub fn audio_exists_mediastore(subdir: &std::path::Path, candidates: &[String], use_downloads: bool) -> bool {
     if candidates.is_empty() {
         return false;
     }
@@ -265,8 +285,13 @@ pub fn audio_exists_mediastore(subdir: &std::path::Path, candidates: &[String]) 
             let exists = env.call_static_method(
                 JClass::from(cls),
                 "existsAudio",
-                "(Landroid/content/Context;Ljava/lang/String;[Ljava/lang/String;)Z",
-                &[JValue::Object(activity), JValue::Object(&j_sub), JValue::Object(&arr)],
+                "(Landroid/content/Context;Ljava/lang/String;[Ljava/lang/String;Z)Z",
+                &[
+                    JValue::Object(activity),
+                    JValue::Object(&j_sub),
+                    JValue::Object(&arr),
+                    JValue::Bool(use_downloads as u8),
+                ],
             )?.z()?;
             Ok(exists)
         })

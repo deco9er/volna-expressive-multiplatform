@@ -18,9 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Scoped Storage helper for saving downloaded audio files to Music/Яндекс Музыка on Android 10+. */
+/** Scoped Storage helper for saving downloaded audio files to Music/Яндекс Музыка or Download/Volna on Android 10+. */
 public final class MediaSaver {
-    private static final String BASE_FOLDER = "Яндекс Музыка";
+    private static final String MUSIC_BASE_FOLDER = "Яндекс Музыка";
+    private static final String DOWNLOADS_BASE_FOLDER = "Volna";
     private static final int MAX_LIST_ITEMS = 2500;
 
     private MediaSaver() {}
@@ -37,10 +38,22 @@ public final class MediaSaver {
         return out.toString();
     }
 
-    private static String relativeDir(String subdir) {
+    private static String basePrefix(boolean useDownloads) {
+        return useDownloads
+                ? Environment.DIRECTORY_DOWNLOADS + "/" + DOWNLOADS_BASE_FOLDER
+                : Environment.DIRECTORY_MUSIC + "/" + MUSIC_BASE_FOLDER;
+    }
+
+    private static String relativeDir(String subdir, boolean useDownloads) {
         String clean = normalizeSubdir(subdir);
-        if (clean.isEmpty()) return Environment.DIRECTORY_MUSIC + "/" + BASE_FOLDER + "/";
-        return Environment.DIRECTORY_MUSIC + "/" + BASE_FOLDER + "/" + clean + "/";
+        String prefix = basePrefix(useDownloads);
+        return clean.isEmpty() ? prefix + "/" : prefix + "/" + clean + "/";
+    }
+
+    private static Uri collectionUri(boolean useDownloads) {
+        return useDownloads
+                ? MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
     }
 
     private static String mimeForName(String name) {
@@ -55,7 +68,7 @@ public final class MediaSaver {
     }
 
     /**
-     * Inserts a downloaded audio file into MediaStore.Audio.Media on API 29+.
+     * Inserts a downloaded audio file into MediaStore.Audio.Media or MediaStore.Downloads on API 29+.
      * Returns "ok:<relativePath>", "legacy" on API &lt; 29, or "err:<reason>".
      */
     public static String saveAudio(
@@ -65,7 +78,8 @@ public final class MediaSaver {
             String displayName,
             String title,
             String artist,
-            String album
+            String album,
+            boolean useDownloads
     ) {
         if (Build.VERSION.SDK_INT < 29) {
             return "legacy";
@@ -74,21 +88,23 @@ public final class MediaSaver {
         if (!src.isFile() || src.length() == 0) {
             return "err:empty source file";
         }
-        String relDir = relativeDir(relativeSubdir);
+        String relDir = relativeDir(relativeSubdir, useDownloads);
         ContentResolver resolver = context.getContentResolver();
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
         values.put(MediaStore.MediaColumns.MIME_TYPE, mimeForName(displayName));
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, relDir);
-        values.put(MediaStore.Audio.Media.IS_MUSIC, 1);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        if (title != null && !title.isEmpty()) values.put(MediaStore.Audio.Media.TITLE, title);
-        if (artist != null && !artist.isEmpty()) values.put(MediaStore.Audio.Media.ARTIST, artist);
-        if (album != null && !album.isEmpty()) values.put(MediaStore.Audio.Media.ALBUM, album);
+        if (!useDownloads) {
+            values.put(MediaStore.Audio.Media.IS_MUSIC, 1);
+            if (title != null && !title.isEmpty()) values.put(MediaStore.Audio.Media.TITLE, title);
+            if (artist != null && !artist.isEmpty()) values.put(MediaStore.Audio.Media.ARTIST, artist);
+            if (album != null && !album.isEmpty()) values.put(MediaStore.Audio.Media.ALBUM, album);
+        }
 
         Uri uri = null;
         try {
-            uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+            uri = resolver.insert(collectionUri(useDownloads), values);
             if (uri == null) {
                 return "err:MediaStore insert returned null";
             }
@@ -118,12 +134,12 @@ public final class MediaSaver {
         }
     }
 
-    /** Returns true if any candidate filename already exists in Music/Яндекс Музыка[/subdir] via MediaStore. */
-    public static boolean existsAudio(Context context, String relativeSubdir, String[] fileNames) {
+    /** Returns true if any candidate filename already exists in the chosen folder via MediaStore. */
+    public static boolean existsAudio(Context context, String relativeSubdir, String[] fileNames, boolean useDownloads) {
         if (Build.VERSION.SDK_INT < 29 || fileNames == null || fileNames.length == 0) {
             return false;
         }
-        String relWithSlash = relativeDir(relativeSubdir);
+        String relWithSlash = relativeDir(relativeSubdir, useDownloads);
         String relNoSlash = relWithSlash.endsWith("/") ? relWithSlash.substring(0, relWithSlash.length() - 1) : relWithSlash;
         StringBuilder placeholders = new StringBuilder();
         String[] args = new String[2 + fileNames.length];
@@ -138,7 +154,7 @@ public final class MediaSaver {
                 + " AND " + MediaStore.MediaColumns.DISPLAY_NAME + " IN (" + placeholders + ")"
                 + " AND " + MediaStore.MediaColumns.SIZE + ">0";
         try (Cursor cursor = context.getContentResolver().query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                collectionUri(useDownloads),
                 new String[]{MediaStore.MediaColumns._ID},
                 selection,
                 args,
@@ -150,26 +166,21 @@ public final class MediaSaver {
         }
     }
 
-    /** Lists saved audio files relative to Music/Яндекс Музыка via MediaStore on API 29+. */
-    public static String[] listSaved(Context context) {
-        if (Build.VERSION.SDK_INT < 29) {
-            return new String[0];
-        }
-        String prefix = Environment.DIRECTORY_MUSIC + "/" + BASE_FOLDER;
+    private static void collect(Context context, boolean useDownloads, String labelPrefix, List<String> out) {
+        String prefix = basePrefix(useDownloads);
         String selection = "(" + MediaStore.MediaColumns.RELATIVE_PATH + "=? OR "
                 + MediaStore.MediaColumns.RELATIVE_PATH + "=? OR "
                 + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?)"
                 + " AND " + MediaStore.MediaColumns.SIZE + ">0";
         String[] args = new String[]{prefix, prefix + "/", prefix + "/%"};
-        List<String> out = new ArrayList<>();
         try (Cursor cursor = context.getContentResolver().query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                collectionUri(useDownloads),
                 new String[]{MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME},
                 selection,
                 args,
                 null
         )) {
-            if (cursor == null) return new String[0];
+            if (cursor == null) return;
             int relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH);
             int nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
             while (cursor.moveToNext() && out.size() < MAX_LIST_ITEMS) {
@@ -180,11 +191,20 @@ public final class MediaSaver {
                 if (rel != null && rel.startsWith(prefix)) {
                     sub = normalizeSubdir(rel.substring(prefix.length()));
                 }
-                out.add(sub.isEmpty() ? name : sub + "/" + name);
+                String item = sub.isEmpty() ? name : sub + "/" + name;
+                out.add(labelPrefix.isEmpty() ? item : labelPrefix + item);
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ignored) {}
+    }
+
+    /** Lists saved audio files from both Music/Яндекс Музыка and Download/Volna via MediaStore on API 29+. */
+    public static String[] listSaved(Context context) {
+        if (Build.VERSION.SDK_INT < 29) {
             return new String[0];
         }
+        List<String> out = new ArrayList<>();
+        collect(context, false, "", out);
+        collect(context, true, "Загрузки/", out);
         return out.toArray(new String[0]);
     }
 }

@@ -1446,32 +1446,36 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             for entry in sys::list_saved_mediastore() {
                 items.insert(entry);
             }
-            let base = sys::music_dir().map(|m| m.join("Яндекс Музыка"));
-            if let Some(base) = base {
-                if base.is_dir() {
-                    let mut dirs = vec![base.clone()];
-                    let mut visited = 0;
-                    while let Some(dir) = dirs.pop() {
-                        let Ok(entries) = std::fs::read_dir(dir) else { continue };
-                        for entry in entries.flatten() {
-                            visited += 1;
-                            if visited > 2500 { break; }
-                            let Ok(kind) = entry.file_type() else { continue };
-                            let path = entry.path();
-                            if kind.is_dir() { dirs.push(path); continue; }
-                            if kind.is_file() && path.extension().and_then(|v| v.to_str()).is_some_and(|ext|
-                                ["mp3","flac","m4a","ogg","wav","aac","opus"].contains(&ext.to_ascii_lowercase().as_str())) {
-                                if let Ok(rel) = path.strip_prefix(&base) {
-                                    items.insert(rel.to_string_lossy().replace('\\', "/"));
-                                }
+            let roots = [
+                (sys::music_dir().map(|m| m.join("Яндекс Музыка")), ""),
+                (sys::downloads_dir().map(|d| d.join("Volna")), "Загрузки/"),
+            ];
+            for (base_opt, prefix) in roots {
+                let Some(base) = base_opt else { continue };
+                if !base.is_dir() { continue; }
+                let mut dirs = vec![base.clone()];
+                let mut visited = 0;
+                while let Some(dir) = dirs.pop() {
+                    let Ok(entries) = std::fs::read_dir(dir) else { continue };
+                    for entry in entries.flatten() {
+                        visited += 1;
+                        if visited > 2500 { break; }
+                        let Ok(kind) = entry.file_type() else { continue };
+                        let path = entry.path();
+                        if kind.is_dir() { dirs.push(path); continue; }
+                        if kind.is_file() && path.extension().and_then(|v| v.to_str()).is_some_and(|ext|
+                            ["mp3","flac","m4a","ogg","wav","aac","opus"].contains(&ext.to_ascii_lowercase().as_str())) {
+                            if let Ok(rel) = path.strip_prefix(&base) {
+                                let name = rel.to_string_lossy().replace('\\', "/");
+                                items.insert(if prefix.is_empty() { name } else { format!("{prefix}{name}") });
                             }
                         }
-                        if visited > 2500 { break; }
                     }
+                    if visited > 2500 { break; }
                 }
             }
             let out: Vec<String> = items.into_iter().collect();
-            let text = if out.is_empty() { "Пока нет сохранённых файлов в Музыка/Яндекс Музыка".into() } else { out.join("\n") };
+            let text = if out.is_empty() { "Пока нет сохранённых файлов в Музыка/Яндекс Музыка или Загрузки/Volna".into() } else { out.join("\n") };
             PageData::new("Загрузки", vec![Block {text,..Block::new(TEXT,"Сохранённые файлы")}])
         }
         Key::Home => {
