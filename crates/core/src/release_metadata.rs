@@ -88,6 +88,67 @@ pub fn changes_url(version: &str) -> String {
     }
 }
 
+fn strip_inline_markdown(line: &str) -> String {
+    let mut s = line.replace("**", "").replace("__", "").replace('`', "");
+    // Convert markdown links [label](url) -> label.
+    while let Some(open) = s.find('[') {
+        let Some(mid) = s[open..].find("](").map(|i| open + i) else { break };
+        let Some(close) = s[mid + 2..].find(')').map(|i| mid + 2 + i) else { break };
+        let label = s[open + 1..mid].to_string();
+        s.replace_range(open..=close, &label);
+    }
+    s
+}
+
+pub fn format_notes(body: &str) -> String {
+    let mut out = Vec::new();
+    let mut prev_blank = true;
+    for raw in body.lines() {
+        let trimmed = raw.trim();
+        if trimmed.starts_with("<!--") {
+            continue;
+        }
+        if trimmed.is_empty() {
+            if !prev_blank {
+                out.push(String::new());
+                prev_blank = true;
+            }
+            continue;
+        }
+        prev_blank = false;
+        let leading_spaces = raw.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+        let line = if trimmed.starts_with('#') {
+            strip_inline_markdown(trimmed.trim_start_matches('#').trim())
+        } else if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+            let content = strip_inline_markdown(rest.trim());
+            if leading_spaces >= 2 {
+                format!("   ◦ {content}")
+            } else {
+                format!("• {content}")
+            }
+        } else if let Some(rest) = trimmed.strip_prefix("• ") {
+            let content = strip_inline_markdown(rest.trim());
+            if leading_spaces >= 2 {
+                format!("   ◦ {content}")
+            } else {
+                format!("• {content}")
+            }
+        } else {
+            strip_inline_markdown(trimmed)
+        };
+        out.push(line);
+    }
+    while out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    let joined = out.join("\n");
+    if joined.trim().is_empty() {
+        "Автор выпуска не добавил описание.".into()
+    } else {
+        joined.chars().take(5000).collect()
+    }
+}
+
 pub fn parse_release(v: &Value, current: &str, platform: Platform) -> Result<Option<Release>, &'static str> {
     let current = parse_version(current).ok_or("Непонятная локальная версия")?;
     if v.get("draft").and_then(Value::as_bool) != Some(false) ||
@@ -111,8 +172,7 @@ pub fn parse_release(v: &Value, current: &str, platform: Platform) -> Result<Opt
     });
     let body = v["body"].as_str().unwrap_or("");
     let signature = body.lines().find_map(|line|line.trim().strip_prefix("<!-- windows-rsa-sha256:")?.strip_suffix(" -->")).unwrap_or("").to_string();
-    let notes = body.lines().filter(|l| !l.trim().starts_with("<!--")).map(|l|l.trim_start_matches('#').trim()).collect::<Vec<_>>().join("\n");
-    let notes = if notes.trim().is_empty() { "Автор выпуска не добавил описание.".into() } else { notes.trim().chars().take(5000).collect() };
+    let notes = format_notes(body);
     Ok(Some(Release { notes, signature, version: tag.strip_prefix('v').unwrap_or(tag).into(), page: canonical_page, asset, exe: None }))
 }
 
@@ -136,6 +196,13 @@ mod tests {
         assert_eq!(r.notes,"Что добавлено\n• Прогресс");
         assert_eq!(r.signature,"abc123==");
         assert!(parse_release(&v,"1.2.25",Platform::WindowsX64).unwrap().is_none());
+    }
+    #[test] fn formats_markdown_release_notes() {
+        let raw = "### Что нового в 1.2.43\n\n- **Скачивание треков:**\n  - Папка `Загрузки/Volna`\n  - Подробнее на [сайте](https://example.com)\n\n\n* Готово\n\n<!-- windows-rsa-sha256:sig -->";
+        assert_eq!(
+            format_notes(raw),
+            "Что нового в 1.2.43\n\n• Скачивание треков:\n   ◦ Папка Загрузки/Volna\n   ◦ Подробнее на сайте\n\n• Готово"
+        );
     }
     #[test] fn strict_versions() {
         assert_eq!(parse_version("v1.10.0"),Some((1,10,0)));

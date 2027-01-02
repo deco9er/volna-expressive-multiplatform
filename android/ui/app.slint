@@ -1268,9 +1268,9 @@ export component App inherits EdgeSwipeGuard {
                 text:"Доступно обновление"; color:Palette.fg; font-size:panel.width < 320px ? 20px : 23px; font-weight:750; }
             notes := Flickable {
                 x:panel.pad; y:88px; width:panel.width - 2*panel.pad; height:max(0px,panel.height - 236px);
-                content-width:self.width; content-height:max(self.height,body.preferred-height + 8px);
-                body := Text { x:0px; y:0px; width:notes.width; text:Prof.update-notes;
-                    wrap:word-wrap; color:Palette.fg; font-size:15px; }
+                content-width:self.width; content-height:max(self.height,body.preferred-height + 16px);
+                body := Text { x:0px; y:4px; width:notes.width; text:Prof.update-notes;
+                    wrap:word-wrap; color:Palette.fg; font-size:14px; }
             }
             Text { x:panel.pad; y:panel.height - 145px; width:panel.width - 2*panel.pad; height:54px;
                 text:Prof.update-status; color:Palette.muted; vertical-alignment:center;
